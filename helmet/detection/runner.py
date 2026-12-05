@@ -11,6 +11,7 @@ from ultralytics import YOLO
 from helmet.web.server import DashboardServer
 from helmet.events import TESSERACT, clean_expired_events
 
+from helmet.model_files import ensure_model
 from helmet.paths import THRESHOLDS_FILE
 from helmet.detection.settings import (
     CAMERA_HEIGHT, CAMERA_WIDTH, EXPECTED_CLASSES, FACE_MODEL_PATH, FULL_FRAME_THRESHOLDS, MODEL_PATH,
@@ -33,6 +34,8 @@ def run_detector(dashboard, cameras=None, alerts=None):
 
     try:
         print("Loading helmet detector; open the website to grant camera access.")
+        if "HELMET_MODEL" not in os.environ:
+            ensure_model(MODEL_PATH)  # first run: download and verify the weights named in model-manifest.json
         model = YOLO(MODEL_PATH)
         names = [model.names[index] for index in range(len(model.names))]
         if names != EXPECTED_CLASSES:

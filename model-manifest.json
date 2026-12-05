@@ -8,5 +8,6 @@
     "rider",
     "bike"
   ],
-  "source": "Local runs/detect/helmet_v3/weights/best.pt; no public model download is provided."
+  "source": "runs/detect/helmet_v3/weights/best.pt, published as the GitHub Release asset model-v3/best.pt. Not stored in git; fetched and SHA-256-checked on first run (scripts/fetch_model.py).",
+  "url": "https://github.com/NamanVasani/HELMET_DETECTION/releases/download/model-v3/best.pt"
 }
