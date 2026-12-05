@@ -131,8 +131,8 @@ without router changes or an account, use a free Cloudflare quick tunnel:
 
 ```bash
 brew install cloudflared
-.venv/bin/python install_service.py --lan --tunnel --replace-pid $(lsof -tnP -iTCP:8003 -sTCP:LISTEN)
-.venv/bin/python remote_access.py      # prints https://<random-words>.trycloudflare.com — Ctrl+C closes it
+.venv/bin/python scripts/install_service.py --lan --tunnel --replace-pid $(lsof -tnP -iTCP:8003 -sTCP:LISTEN)
+.venv/bin/python scripts/remote_access.py      # prints https://<random-words>.trycloudflare.com — Ctrl+C closes it
 ```
 
 The link has a real certificate (phone cameras work without warnings), changes every run, and stops working when you
@@ -178,8 +178,8 @@ See [PRIVACY.md](PRIVACY.md) for the full policy and the India DPDP Act 2023 che
 ### Mac login service (starts at login, restarts on crash)
 
 ```bash
-.venv/bin/python install_service.py --check                       # is the running service current?
-.venv/bin/python install_service.py --replace-pid $(lsof -tnP -iTCP:8003 -sTCP:LISTEN)
+.venv/bin/python scripts/install_service.py --check                       # is the running service current?
+.venv/bin/python scripts/install_service.py --replace-pid $(lsof -tnP -iTCP:8003 -sTCP:LISTEN)
 ```
 
 Add `--lan` to also open the dashboard to phones and laptops on the same Wi-Fi. It then serves **HTTPS** with a
@@ -211,17 +211,17 @@ On a Jetson, install the NVIDIA-provided PyTorch wheel for your JetPack instead 
 ## Command line
 
 ```bash
-python manage.py create-user NAME --role reviewer     # prompts for a password
-python manage.py reset-password NAME
-python manage.py list-users
-python manage.py import-storage storage.before-login-service   # merge an old backup; never overwrites
-python manage.py export --start 2026-11-01 --end 2026-11-30 --out november.zip
-python manage.py training-export --out reviewed_dataset        # reviewed events → YOLO dataset (see below)
-python manage.py cleanup                                       # apply retention now
-python manage.py prepare-model
-python manage.py backup                                        # back up database + evidence now
-python manage.py list-backups
-python manage.py restore backups/helmet-backup-….zip --to restored-storage   # never overwrites live data
+python -m helmet.manage create-user NAME --role reviewer     # prompts for a password
+python -m helmet.manage reset-password NAME
+python -m helmet.manage list-users
+python -m helmet.manage import-storage storage.before-login-service   # merge an old backup; never overwrites
+python -m helmet.manage export --start 2026-11-01 --end 2026-11-30 --out november.zip
+python -m helmet.manage training-export --out reviewed_dataset        # reviewed events → YOLO dataset (see below)
+python -m helmet.manage cleanup                                       # apply retention now
+python -m helmet.manage prepare-model
+python -m helmet.manage backup                                        # back up database + evidence now
+python -m helmet.manage list-backups
+python -m helmet.manage restore backups/helmet-backup-….zip --to restored-storage   # never overwrites live data
 ```
 
 ### Backups
@@ -236,14 +236,14 @@ survive a disk failure. Settings → Privacy shows the last backup.
 ## Model, accuracy and limits
 
 - Five classes: helmet, no-helmet, number-plate, rider, bike. The checkpoint `best.pt` (YOLOv8n, 640 training size) is
-  in the repository; `model-manifest.json` records its SHA-256 and `python manage.py prepare-model --source PATH`
+  in the repository; `model-manifest.json` records its SHA-256 and `python -m helmet.manage prepare-model --source PATH`
   verifies a replacement before installing it.
 - On the de-duplicated test split (280 images after excluding 446 overlapping files): **mAP50 0.745,
   mAP50–95 0.444**. At the frozen validation thresholds helmet precision is 0.94 / recall 0.62 and no-helmet precision
   0.82 / recall 0.77. Rider (recall 0.42) and bike (recall 0.46) are the weak classes, which is why many events have no
   plate match. See `reports/evaluation.json` and `reports/ml-audit-2026-11-19.json`.
 - Why rider/bike are weak: of the three merged datasets only one (555 of 5,273 training images) labels riders and bikes,
-  so the model learned unlabelled riders as background. `pseudo_label.py` fills those labels; a 12-epoch fine-tune on
+  so the model learned unlabelled riders as background. `scripts/pseudo_label.py` fills those labels; a 12-epoch fine-tune on
   that data (`runs/detect/helmet_v4`) lifted rider recall to 0.64 and bike recall to 0.67 but lowered helmet,
   no-helmet and plate mAP50-95 slightly, so it was **not adopted**. A longer run at a lower learning rate is the next
   step (`train.py --data runs/datasets/merged_v4/data.yaml --model runs/detect/helmet_v3/weights/best.pt`).
@@ -267,14 +267,14 @@ survive a disk failure. Settings → Privacy shows the last backup.
 
 ### Improving the model with your reviews
 
-`python manage.py training-export --out reviewed_dataset` turns *confirmed* events into labelled examples and
+`python -m helmet.manage training-export --out reviewed_dataset` turns *confirmed* events into labelled examples and
 *false positives* into hard negatives (YOLO format with `data.yaml`).
 
-`python retrain.py` does the whole loop in one command and **never replaces `best.pt` by itself**:
+`python scripts/retrain.py` does the whole loop in one command and **never replaces `best.pt` by itself**:
 
 ```bash
-.venv/bin/python retrain.py --dry-run     # show the plan
-.venv/bin/python retrain.py --hours 2     # export reviews, fine-tune (lr0 0.001), evaluate, compare
+.venv/bin/python scripts/retrain.py --dry-run     # show the plan
+.venv/bin/python scripts/retrain.py --hours 2     # export reviews, fine-tune (lr0 0.001), evaluate, compare
 ```
 
 It refuses to train with fewer than 100 reviewed events (`--force` overrides), adds reviewed events to the **training**
@@ -284,8 +284,8 @@ Results are in `runs/retrain/<timestamp>/comparison.json`; adopting is a deliber
 
 ### Training and evaluation
 
-Dataset download (`download_merge_retrain.py`) needs `ROBOFLOW_API_KEY` and `requirements-training.txt`. `train.py`
-trains on `merged_dataset/data.yaml` (MPS when available). `evaluate_model.py` audits split overlap, tunes thresholds on
+Dataset download (`scripts/download_merge_retrain.py`) needs `ROBOFLOW_API_KEY` and `requirements-training.txt`. `scripts/train.py`
+trains on `merged_dataset/data.yaml` (MPS when available). `scripts/evaluate_model.py` audits split overlap, tunes thresholds on
 validation only and reports frozen-threshold test results. Never commit API keys, footage or `storage/`.
 
 ## Development
@@ -296,7 +296,7 @@ VIRTUAL_ENV=.venv uv pip install -r requirements-dev.txt && npm install
 .venv/bin/python -B -m unittest test_adaptive_zoom test_capture_state test_evaluation test_service test_event_store \
     test_dashboard test_server_features test_manage test_alerts_cameras test_backup test_retrain test_ptz
 node test_camera_page.js          # dashboard in jsdom: login, review, keyboard, bulk, camera, video, roles, chart
-.venv/bin/python check_usage.py   # real-model replay through upload, detection, storage and preview
+.venv/bin/python scripts/check_usage.py   # real-model replay through upload, detection, storage and preview
 ```
 
 CI runs the same lint and tests on every push (`.github/workflows/ci.yml`); `.github/workflows/pages.yml` publishes
@@ -309,11 +309,11 @@ CI runs the same lint and tests on every push (`.github/workflows/ci.yml`); `.gi
 | `event_store.py` | SQLite index + evidence folders, retention, export, privacy redaction, plate normalisation |
 | `auth.py`, `alerts.py`, `cameras.py`, `reports_pdf.py` | accounts, notifications, RTSP readers, PDF reports |
 | `static/` | dashboard UI (no inline script; works under strict CSP) |
-| `manage.py`, `install_service.py` | admin CLI and Mac login service installer |
-| `ptz.py`, `remote_access.py` | ONVIF pan/tilt/zoom follow; Cloudflare quick tunnel for access away from home |
-| `retrain.py` | guarded retraining from reviewed events (never replaces the model by itself) |
+| `helmet/manage.py`, `scripts/install_service.py` | admin CLI and Mac login service installer |
+| `ptz.py`, `scripts/remote_access.py` | ONVIF pan/tilt/zoom follow; Cloudflare quick tunnel for access away from home |
+| `scripts/retrain.py` | guarded retraining from reviewed events (never replaces the model by itself) |
 | `site/` | product landing page (published to GitHub Pages) |
-| `evaluate_model.py`, `train.py`, `ml_audit.py`, `pseudo_label.py`, `calibrate_zoom.py`, `export_model.py`, `benchmark_speed.py` | evaluation, training, label audit/fill, zoom calibration, export, speed |
+| `scripts/evaluate_model.py`, `scripts/train.py`, `scripts/ml_audit.py`, `scripts/pseudo_label.py`, `scripts/calibrate_zoom.py`, `scripts/export_model.py`, `scripts/benchmark_speed.py` | evaluation, training, label audit/fill, zoom calibration, export, speed |
 
 ## Configuration reference
 

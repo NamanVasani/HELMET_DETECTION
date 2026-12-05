@@ -4,7 +4,7 @@ Written for the person installing Helmet at a customer site. Tick each line.
 
 ## Before the visit
 - [ ] Customer has signed off the pilot offer (length, scope, contact person).
-- [ ] Laptop/mini PC prepared: Helmet installed, `.venv/bin/python -B -m unittest ...` passes, `python install_service.py --check` shows up to date.
+- [ ] Laptop/mini PC prepared: Helmet installed, `.venv/bin/python -B -m unittest ...` passes, `python scripts/install_service.py --check` shows up to date.
 - [ ] Notice board text printed (see the end of this file).
 - [ ] Ask the customer for: CCTV recorder brand/model and an admin login, or permission to mount a camera.
 

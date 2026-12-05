@@ -49,4 +49,4 @@ except the alert webhook / email server an admin configures.
 
 - Exports (CSV, ZIP, PDF) are logged. Treat exported files as personal data.
 - **Remove** deletes an event's images and record permanently. Bulk delete is available for range clean-up.
-- `python manage.py cleanup` applies the retention policy immediately.
+- `python -m helmet.manage cleanup` applies the retention policy immediately.

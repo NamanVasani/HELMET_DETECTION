@@ -3,7 +3,7 @@
   "private": true,
   "description": "Browser-side tests for the Helmet dashboard (static/app.js).",
   "scripts": {
-    "test": "node test_camera_page.js"
+    "test": "node tests/test_camera_page.js"
   },
   "devDependencies": {
     "jsdom": "26.1.0"

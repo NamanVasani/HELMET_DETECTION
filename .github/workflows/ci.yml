@@ -20,9 +20,9 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Python tests
-        run: python -B -m unittest test_adaptive_zoom test_capture_state test_evaluation test_service test_event_store test_dashboard test_server_features test_manage test_alerts_cameras test_backup test_retrain test_ptz
+        run: python -B -m unittest discover -s tests -t .
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - name: Browser tests
-        run: npm ci && node test_camera_page.js
+        run: npm ci && node tests/test_camera_page.js
