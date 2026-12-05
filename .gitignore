@@ -64,3 +64,4 @@ __pycache__/
 /.pytest_cache/
 /samples/sample-clip.mp4
 /dist/
+/site/media/demo-raw.webm

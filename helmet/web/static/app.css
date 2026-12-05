@@ -361,3 +361,8 @@ dialog .close { float: right; min-height: 0; width: 34px; height: 34px; padding:
   .exports { width: 100%; }
   .exports .button { flex: 1; }
 }
+
+/* Respect the OS "reduce motion" setting: no hover/zoom transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

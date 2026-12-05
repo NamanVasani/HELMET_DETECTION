@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Helmet — rider helmet compliance on your CCTV</title>
 <meta name="description" content="Helmet flags two-wheeler riders without helmets on your existing CCTV, keeps evidence on your premises, and lets your team confirm every case.">
-<link rel="icon" href="../static/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../helmet/web/static/icon.svg" type="image/svg+xml">
 <style>
 :root{color-scheme:light;--bg:#ffffff;--bg-2:#f6f8fb;--surface:#ffffff;--ink:#0f172a;--ink-2:#334155;--muted:#64748b;--line:#e2e8f0;
   --accent:#0d9488;--accent-2:#0f766e;--accent-soft:#ccfbf1;--violation:#e11d48;--ok:#059669;--warn:#d97706;--dark:#0b1120;
@@ -64,7 +64,7 @@ section{padding:96px 0}
 .mock-side{background:#0f172a;padding:16px 12px;display:flex;flex-direction:column;gap:8px}
 .mock-side i{display:block;height:9px;border-radius:5px;background:#1e293b}
 .mock-side i.on{background:#2dd4bf;width:70%}
-.mock-side .logo{width:26px;height:26px;border-radius:7px;background:#0d9488 url(../static/icon.svg) center/100%;margin-bottom:10px}
+.mock-side .logo{width:26px;height:26px;border-radius:7px;background:#0d9488 url(../helmet/web/static/icon.svg) center/100%;margin-bottom:10px}
 .mock-main{padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--bg-2)}
 .mock-title{height:12px;width:40%;border-radius:6px;background:var(--line)}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -114,7 +114,7 @@ section{padding:96px 0}
 .phone{width:min(300px,100%);margin:0 auto;border-radius:34px;border:8px solid #0f172a;background:#0b1120;padding:22px 14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;min-height:380px}
 .note{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px;color:#e2e8f0;font-size:13px}
 .note b{display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8;font-weight:600;margin-bottom:4px}
-.note b i{width:18px;height:18px;border-radius:5px;background:#0d9488 url(../static/icon.svg) center/100%;display:inline-block}
+.note b i{width:18px;height:18px;border-radius:5px;background:#0d9488 url(../helmet/web/static/icon.svg) center/100%;display:inline-block}
 
 /* privacy band */
 .dark{background:radial-gradient(800px 400px at 100% 0%,rgba(45,212,191,.16),transparent 70%),var(--dark);color:#e2e8f0}
@@ -160,7 +160,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .pilot{padding:26px}.lead{font-size:17px}
   .nav .btn{white-space:nowrap}.nav .btn.primary{display:none}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -184,7 +184,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
 <nav class="nav">
   <div class="wrap">
-    <a class="brand" href="#top"><img src="../static/icon.svg" alt="">Helmet</a>
+    <a class="brand" href="#top"><img src="../helmet/web/static/icon.svg" alt="">Helmet</a>
     <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
     <!-- Opens the dashboard on this computer; a customer's install has its own address. -->
     <a class="btn ghost signin" href="https://github.com/NamanVasani/HELMET_DETECTION" title="Source code on GitHub">GitHub</a>
@@ -229,9 +229,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <section id="demo" class="alt">
   <div class="wrap center">
     <h2>See it in action</h2>
-    <p class="sub">A short walkthrough: real detections from a recorded clip, quick review with keyboard shortcuts, bulk confirmation, analytics and adding a CCTV camera.</p>
-    <video class="demo" controls preload="metadata" playsinline poster="media/helmet-demo-poster.jpg" src="media/helmet-demo.webm"></video>
-    <p class="demo-note">Rider images: Roboflow Universe datasets
+    <p class="sub">A 53-second recording of the real app: the model tracks riders in an uploaded clip and zooms in on distant ones, events land in Review, a reviewer confirms or rejects them with the keyboard, and Analytics updates. Every box comes from the model; nothing is mocked.</p>
+    <video class="demo" controls preload="metadata" playsinline muted poster="media/helmet-demo-2026-12-poster.jpg" src="media/helmet-demo-2026-12.webm"></video>
+    <p class="demo-note">The clip is a slideshow of still test photos (pans and zooms), not road footage. Rider images: Roboflow Universe datasets
       <a href="https://universe.roboflow.com/learning-evidence/helmet-detection_yolov8">“With and Without Helmet”</a> (learning-evidence) and
       <a href="https://universe.roboflow.com/helmet-detection-cknan/helmet-detection-v0zk7">“Helmet Detection – Balanced”</a> (helmet-detection-cknan),
       licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Faces of riders wearing helmets are blurred by Helmet's privacy mode.</p>
