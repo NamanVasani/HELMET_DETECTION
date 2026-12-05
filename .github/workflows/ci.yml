@@ -1,6 +1,7 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
 jobs:
   test:
@@ -19,7 +20,9 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check .
-      - name: Python tests
+      - name: Python tests (pytest)
+        run: python -B -m pytest
+      - name: Python tests (plain unittest, no pytest needed)
         run: python -B -m unittest discover -s tests -t .
       - uses: actions/setup-node@v5
         with:

@@ -12,3 +12,10 @@ extend-exclude = [".venv", ".venv-py39", "_archive", "node_modules", "merged_dat
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.setuptools.packages.find]
+include = ["helmet*"]
