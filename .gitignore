@@ -32,7 +32,7 @@ __pycache__/
 /reports/evaluation-data.yaml
 
 # JavaScript test dependencies
-/node_modules/
+/node_modules
 
 # Demo recordings contain dataset footage of real people; publish only after checking dataset licences
 
@@ -44,3 +44,21 @@ __pycache__/
 
 # Local backups contain personal data
 /backups/
+
+# Editor / OS clutter
+*.pages
+.vscode/
+*.swp
+
+# Model weights are downloaded on first run (scripts/fetch_model.py), never committed
+*.pt
+!/models/
+/models/*.pt
+*.onnx
+!/models/face_detection_yunet/*.onnx
+*.mlpackage/
+/runs/
+
+# Demo / test artefacts
+/test-results/
+/.pytest_cache/
