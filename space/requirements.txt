@@ -1,0 +1,13 @@
+# Hugging Face Space (CPU basic, free). PyPI torch wheels on Linux include CUDA; the CPU index keeps the build small.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0
+torchvision==0.23.0
+ultralytics==8.4.175
+opencv-python-headless==4.11.0.86
+numpy==1.26.4
+lap==0.5.13
+PyYAML==6.0.3
+fastapi
+uvicorn
+fpdf2==2.9.0
+# gradio itself is installed by the Space from sdk_version in README.md; locally: pip install "gradio>=5,<6"

@@ -62,3 +62,5 @@ __pycache__/
 # Demo / test artefacts
 /test-results/
 /.pytest_cache/
+/samples/sample-clip.mp4
+/dist/
