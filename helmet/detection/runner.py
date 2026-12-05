@@ -11,9 +11,10 @@ from ultralytics import YOLO
 from helmet.web.server import DashboardServer
 from helmet.events import TESSERACT, clean_expired_events
 
+from helmet.paths import THRESHOLDS_FILE
 from helmet.detection.settings import (
     CAMERA_HEIGHT, CAMERA_WIDTH, EXPECTED_CLASSES, FACE_MODEL_PATH, FULL_FRAME_THRESHOLDS, MODEL_PATH,
-    PROJECT, ZOOM_CONFIDENCE,
+    ZOOM_CONFIDENCE,
 )
 from helmet.detection.pipeline import SourcePipeline
 from helmet.detection.thresholds import load_thresholds, load_zoom_threshold
@@ -36,9 +37,9 @@ def run_detector(dashboard, cameras=None, alerts=None):
         names = [model.names[index] for index in range(len(model.names))]
         if names != EXPECTED_CLASSES:
             raise ValueError(f"Helmet model classes must be {EXPECTED_CLASSES}; got {names}")
-        thresholds = {**FULL_FRAME_THRESHOLDS, **load_thresholds(MODEL_PATH, PROJECT / "thresholds.json")}
+        thresholds = {**FULL_FRAME_THRESHOLDS, **load_thresholds(MODEL_PATH, THRESHOLDS_FILE)}
         try:
-            zoom_threshold = load_zoom_threshold(MODEL_PATH, PROJECT / "thresholds.json")
+            zoom_threshold = load_zoom_threshold(MODEL_PATH, THRESHOLDS_FILE)
         except (OSError, ValueError):
             zoom_threshold = ZOOM_CONFIDENCE
         pipelines = {}

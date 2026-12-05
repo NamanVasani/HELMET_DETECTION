@@ -2,7 +2,7 @@
 
 import os
 
-from helmet.detection.settings import OBJECT_CONFIDENCE
+from helmet.detection.settings import DETECTION_CONFIDENCE, OBJECT_CONFIDENCE
 
 
 def pick_device(choice=None):
@@ -38,7 +38,7 @@ def run_model(call, *args, **kwargs):
         return call(*args, **kwargs)
 
 
-def read_detections(result, model, min_confidence=0.80, offset=(0, 0), scale=1.0,
+def read_detections(result, model, min_confidence=DETECTION_CONFIDENCE, offset=(0, 0), scale=1.0,
                     track_id_override=None, locator=False):
     detections = []
     if result.boxes is None:

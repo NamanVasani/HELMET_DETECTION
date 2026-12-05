@@ -256,7 +256,7 @@ survive a disk failure. Settings → Privacy shows the last backup.
   6.3 on the CPU at 1080p (3 runs each, no hangs), so the GPU is used automatically when present.
 - These numbers come from the source datasets, **not** from independent road footage. Night, rain, glare, motion blur
   and camera angles you deploy with must be checked on your own labelled clips before relying on the system.
-- Plates and bikes are kept from 0.35 confidence (helmet/no-helmet still need 0.80). At the old 0.80 no long one-line
+- Plates and bikes are kept from 0.35 confidence (helmet/no-helmet use the calibrated 0.50 / 0.37 from `thresholds.json`). At 0.80 no long one-line
   plate was found (0/33 on the test split); at 0.35 23/33 long and 67/96 square plates are found, 80% precise. Most
   remaining misses are tiny plates (2–3% of the image height) on vehicles with no detected rider; a second, zoomed
   look under riders found none of them, so finding those needs retraining with more small-plate images.

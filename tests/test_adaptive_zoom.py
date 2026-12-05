@@ -225,14 +225,31 @@ class AdaptiveZoomTests(unittest.TestCase):
         rider = {"class_name": "rider", "confidence": 0.9, "box": [10, 10, 100, 150]}
         self.assertEqual(visible_detections([helmet, rider]), [helmet, rider])
 
-    def test_live_overlay_uses_80_percent_full_frame_and_50_percent_zoom(self):
+    def test_live_overlay_uses_calibrated_full_frame_and_50_percent_zoom(self):
+        from helmet.detection import FULL_FRAME_THRESHOLDS
+        bar = FULL_FRAME_THRESHOLDS["helmet"]
         rider = {"class_name": "rider", "confidence": 0.9, "box": [10, 10, 100, 150]}
-        full_frame = {"class_name": "helmet", "confidence": 0.79, "box": [20, 20, 50, 50]}
+        full_frame = {"class_name": "helmet", "confidence": bar - 0.01, "box": [20, 20, 50, 50]}
         self.assertEqual(visible_detections([full_frame, rider]), [rider])
-        full_frame["confidence"] = 0.80
+        full_frame["confidence"] = bar
         self.assertEqual(visible_detections([full_frame]), [full_frame])
         zoomed = dict(full_frame, confidence=0.50, zoomed=True)
         self.assertEqual(visible_detections([zoomed]), [zoomed])
+
+    def test_thresholds_json_is_the_single_source_of_truth(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from helmet.detection import FULL_FRAME_THRESHOLDS, calibrated_full_frame
+        from helmet.paths import THRESHOLDS_FILE
+        saved = json.loads(THRESHOLDS_FILE.read_text())["full_frame"]
+        self.assertEqual(FULL_FRAME_THRESHOLDS, saved)
+        with tempfile.TemporaryDirectory() as temp:
+            self.assertEqual(calibrated_full_frame(Path(temp) / "missing.json"), {"helmet": 0.80, "no-helmet": 0.80})
+        readme = (THRESHOLDS_FILE.parent / "README.md").read_text()
+        for name, value in saved.items():
+            self.assertIn(f"{value:.2f}", readme, f"README must state the calibrated {name} threshold")
+        self.assertNotIn("still need 0.80", readme)
 
 
     def test_zoom_uses_calibrated_target_size_per_class(self):
