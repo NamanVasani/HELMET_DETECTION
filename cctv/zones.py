@@ -202,3 +202,46 @@ class ZoneTracker:
             for name in sorted(tracks.pop(track_id)["zones"]):
                 leave(name, track_id, None, "lost")
         return events
+
+
+# ------------------------------------------------------------------ drawing
+
+ZONE_COLOR = (80, 200, 80)    # BGR green
+LINE_COLOR = (0, 165, 255)    # BGR orange
+
+
+def in_arrow(line, length=0.04):
+    """Start and end (fractions) of a short arrow from the line's middle towards its "in" side."""
+    (ax, ay), (bx, by) = line
+    dx, dy = bx - ax, by - ay
+    size = math.hypot(dx, dy) or 1.0
+    mid = ((ax + bx) / 2, (ay + by) / 2)
+    return mid, (mid[0] - dy / size * length, mid[1] + dx / size * length)
+
+
+def draw_areas(frame, areas, counts=None):
+    """Draw zones (with enter/inside counts) and lines (with in/out counts and an arrow for "in")."""
+    import cv2
+    import numpy as np
+    height, width = frame.shape[:2]
+    counts = counts or {"zones": {}, "lines": {}}
+
+    def px(point):
+        return int(point[0] * width), int(point[1] * height)
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    for zone in areas.get("zones") or []:
+        points = [px(point) for point in zone["points"]]
+        cv2.polylines(frame, [np.array(points, dtype=np.int32)], True, ZONE_COLOR, 2)
+        number = counts["zones"].get(zone["name"]) or {}
+        label = f"{zone['name']}: {number.get('inside', 0)} inside, {number.get('enter', 0)} entered"
+        cv2.putText(frame, label, (points[0][0], max(14, points[0][1] - 6)), font, 0.5, ZONE_COLOR, 1)
+    for line in areas.get("lines") or []:
+        a, b = line["points"]
+        cv2.line(frame, px(a), px(b), LINE_COLOR, 2)
+        start, end = in_arrow((a, b))
+        cv2.arrowedLine(frame, px(start), px(end), LINE_COLOR, 2, tipLength=0.4)
+        number = counts["lines"].get(line["name"]) or {}
+        label = f"{line['name']}: in {number.get('in', 0)} / out {number.get('out', 0)}"
+        cv2.putText(frame, label, (px(a)[0], max(14, px(a)[1] - 6)), font, 0.5, LINE_COLOR, 1)
+    return frame

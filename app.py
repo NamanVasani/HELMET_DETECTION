@@ -16,6 +16,7 @@ from dashboard import DashboardServer
 from cameras import in_zone
 from cctv.intrusion import IntrusionMonitor
 from cctv.objects import ObjectDetector, draw_objects, enabled as cctv_objects_enabled
+from cctv.zones import ZoneTracker, draw_areas
 from event_store import TESSERACT, associate_objects, clean_expired_events, save_event
 
 PROJECT = Path(__file__).resolve().parent
@@ -399,6 +400,8 @@ class SourcePipeline:
         self.ptz, self.ptz_config = None, None
         self.ptz_lock = threading.Lock()
         self.objects = ObjectDetector() if cctv_objects_enabled() else None
+        self.show_objects = self.objects is not None  # boxes on the video only when the owner turned the feature on
+        self.areas_key = None
         self.reset()
 
     def configure_ptz(self, config):
@@ -436,7 +439,7 @@ class SourcePipeline:
             self.thresholds.get(detection.get("class_name"), DETECTION_CONFIDENCE)
         return detection["confidence"] >= threshold
 
-    def process(self, frame, source, dashboard, alerts=None, zone=None):
+    def process(self, frame, source, dashboard, alerts=None, zone=None, areas=None):
         result = run_model(
             self.model.track,
             frame,
@@ -499,18 +502,44 @@ class SourcePipeline:
                 folder = Path(dashboard.storage) / event["date"] / event["category"] / event["id"]
                 alerts.notify(event, folder / "person.jpg")
         intrusion = getattr(dashboard, "intrusion", None)
+        camera_id = source.get("camera_id") or self.key
+        camera_name = source.get("camera") or self.key
+        has_areas = bool(areas and (areas.get("zones") or areas.get("lines")))
+        wants_people = isinstance(intrusion, IntrusionMonitor) and intrusion.watching(camera_id, camera_name)
+        if self.objects is None and (has_areas or wants_people):
+            self.objects = ObjectDetector()  # zones and night watch need people/vehicles, which the helmet model lacks
+        objects = []
+        if self.objects is not None:
+            try:
+                objects = self.objects.detect(frame)
+            except Exception:
+                traceback.print_exc()
+                self.objects, self.show_objects = None, False
+        found = [{"class_name": item["class_name"], "confidence": item.get("confidence"),
+                  "bbox": list(item["box"]), "track_id": item.get("track_id")}
+                 for item in detections if item["class_name"] != "face"] + objects
         if isinstance(intrusion, IntrusionMonitor):  # after-hours intrusion alerts (cctv/intrusion.py)
             try:
-                found = [{"class_name": item["class_name"], "confidence": item.get("confidence"),
-                          "bbox": list(item["box"]), "track_id": item.get("track_id")}
-                         for item in detections if item["class_name"] != "face"]
                 intrusion_event = intrusion.process(
-                    source.get("camera") or self.key, frame, found, source=source,
+                    camera_id, frame, found, source=source, aliases=(camera_name,),
                     in_zone=(lambda item: in_zone(zone, item["bbox"], frame.shape[1], frame.shape[0])) if zone else None)
                 if intrusion_event:
                     print(f"Saved intrusion {intrusion_event['id']} from {self.key} — review at {dashboard.url}")
             except Exception as exc:  # an intrusion problem must never stop helmet detection
                 print(f"Intrusion check failed: {exc}")
+        zones = getattr(dashboard, "zones", None)
+        if isinstance(zones, ZoneTracker) and has_areas:  # zones and line crossing (cctv/zones.py)
+            try:
+                key = repr(areas)
+                if key != self.areas_key:
+                    zones.set_areas(camera_id, areas)
+                    self.areas_key = key
+                for crossing in zones.update(camera_id, [item for item in objects if item.get("track_id") is not None],
+                                             time.time(), frame_size=(frame.shape[1], frame.shape[0])):
+                    print(f"{camera_name}: {crossing['class_name']} #{crossing['track_id']} {crossing['type']} "
+                          f"{crossing.get('zone') or crossing.get('line')} ({crossing['direction']})")
+            except Exception as exc:  # zones must never stop helmet detection
+                print(f"Zone check failed: {exc}")
 
         visible = [item for item in detections
                    if item["class_name"] not in {"helmet", "no-helmet"}
@@ -524,12 +553,10 @@ class SourcePipeline:
             "too_close": bool(close_heads), "zoom": round(float(region[2]), 1) if region else None,
             "saved": len(saved), "at": time.time()})
         annotated = draw_detections(frame.copy(), visible)
-        if self.objects is not None:  # optional CCTV objects (HELMET_CCTV_OBJECTS=1); never blocks helmet work
-            try:
-                draw_objects(annotated, self.objects.detect(frame))
-            except Exception:
-                traceback.print_exc()
-                self.objects = None
+        if self.show_objects and objects:  # optional CCTV object boxes (HELMET_CCTV_OBJECTS=1)
+            draw_objects(annotated, objects)
+        if has_areas and isinstance(zones, ZoneTracker):
+            draw_areas(annotated, areas, zones.get_counts(camera_id))
         if close_heads:
             cv2.rectangle(annotated, (0, 0), (frame.shape[1], 34), (20, 20, 20), -1)
             cv2.putText(annotated, "Too close to judge - move back (about 1.5-2 m)", (10, 23),
@@ -669,7 +696,8 @@ def run_detector(dashboard, cameras=None, alerts=None):
                           "site": reader.camera.get("site", "")}
                 camera_pipeline = pipeline(f"camera:{key}")
                 camera_pipeline.configure_ptz(reader.camera.get("ptz"))
-                camera_pipeline.process(camera_frame, source, dashboard, alerts, zone=reader.camera.get("zone"))
+                camera_pipeline.process(camera_frame, source, dashboard, alerts, zone=reader.camera.get("zone"),
+                                        areas=reader.camera.get("areas"))
             frame_data = dashboard.next_frame(timeout=0 if worked else 0.05 if cameras and cameras.readers else 1)
             if frame_data is None:
                 continue
@@ -710,6 +738,7 @@ def main():
     cameras = CameraManager(dashboard.storage)
     dashboard.alerts = alerts
     dashboard.intrusion = IntrusionMonitor(dashboard.storage, alerts)
+    dashboard.zones = ZoneTracker()
     print(f"Dashboard: {dashboard.url}")
     try:
         while True:
