@@ -33,7 +33,7 @@ SESSION_COOKIE = "helmet_session"
 MAX_VIDEO_BYTES = 250 * 1024 * 1024
 VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".m4v"}
 CODE_FILES = ("app.py", "dashboard.py", "event_store.py", "auth.py", "alerts.py", "cameras.py", "reports_pdf.py",
-              "backup.py", "ptz.py", "static/index.html", "static/app.js", "static/app.css")
+              "backup.py", "ptz.py", "cctv/zones.py", "static/index.html", "static/app.js", "static/app.css")
 CSP = ("default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; "
        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 STATIC_FILES = {"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8",
@@ -725,10 +725,44 @@ class DashboardServer:
                 elif previous and previous.get("ptz") and isinstance(camera.get("ptz"), dict) \
                         and not camera["ptz"].get("password") and camera["ptz"].get("host") == previous["ptz"]["host"]:
                     camera = {**camera, "ptz": {**previous["ptz"], **{k: v for k, v in camera["ptz"].items() if v}}}
+                # Zones/lines have their own editor and endpoint: keep them unless explicitly sent.
+                if previous and "areas" not in camera:
+                    camera = {**camera, "areas": previous.get("areas")}
                 incoming.append(camera)
             saved = save_cameras(owner.storage, incoming)
             audit(user, "cameras_saved", f"{len(saved)} cameras", {"names": [camera["name"] for camera in saved]})
             return {"cameras": [public_camera(camera) for camera in saved]}
+
+        @app.get("/api/cameras/{camera_id}/areas")
+        def camera_areas_get(request: Request, camera_id: str):
+            """Named zones (polygons) and counting lines of one camera."""
+            require(request, "admin")
+            from cameras import load_cameras
+            from cctv.zones import validate_areas
+            camera = next((item for item in load_cameras(owner.storage) if item["id"] == camera_id), None)
+            if camera is None:
+                raise HTTPException(404, "Not found")
+            return {"id": camera_id, "areas": validate_areas(camera.get("areas"))}
+
+        @app.put("/api/cameras/{camera_id}/areas")
+        async def camera_areas_put(request: Request, camera_id: str):
+            user = require(request, "admin")
+            from cameras import load_cameras, save_cameras
+            from cctv.zones import validate_areas
+            data = await read_json(request, limit=20_000)
+            cameras = load_cameras(owner.storage)
+            camera = next((item for item in cameras if item["id"] == camera_id), None)
+            if camera is None:
+                raise HTTPException(404, "Not found")
+            try:
+                areas = validate_areas(data.get("areas") if isinstance(data, dict) else None)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from None
+            save_cameras(owner.storage, [dict(item, areas=areas) if item["id"] == camera_id else item
+                                         for item in cameras])
+            audit(user, "camera_areas_saved", camera["name"],
+                  {"zones": [z["name"] for z in areas["zones"]], "lines": [line["name"] for line in areas["lines"]]})
+            return {"id": camera_id, "areas": areas}
 
         @app.get("/api/settings/alerts")
         def alerts_get(request: Request):

@@ -33,6 +33,10 @@ function makePage({session, status, events = [], role = 'admin'}) {
       days: [{date: new Date(Date.now() - 86400000).toISOString().slice(0, 10), helmet: 1, no_helmet: 2, events: 3}], cameras: ['Gate 1']};
     else if (url.startsWith('/api/status')) body = env.status;
     else if (url.startsWith('/api/bulk')) { env.bulk = JSON.parse(options.body); body = {results: env.bulk.items.map(i => ({...i, ok: true}))}; }
+    else if (/^\/api\/cameras\/[^/]+\/areas/.test(url)) {
+      if (options.method === 'PUT') env.savedAreas = JSON.parse(options.body).areas;
+      body = {areas: env.savedAreas || env.areas || {zones: [], lines: []}};
+    }
     else if (url.startsWith('/api/cameras')) {
       if (options.method === 'PUT') env.savedCameras = JSON.parse(options.body).cameras;
       body = {cameras: env.cameras || []};
@@ -295,6 +299,42 @@ async function testZoneEditor() {
   assert.deepEqual(env.savedCameras[0].zone, [[0.1, 0.5], [0.9, 0.5], [0.5, 1]]);
 }
 
+async function testAreasEditor() {
+  const page = makePage({status: baseStatus});
+  page.env.cameras = [{id: 'c1', name: 'Gate 1', site: '', url: 'rtsp://***:***@10.0.0.5/s', enabled: true, zone: null}];
+  page.env.areas = {zones: [{name: 'Lane', points: [[0, 0], [1, 0], [1, 1]]}], lines: []};
+  await settle();
+  const {document, env, window} = page;
+  page.run("selectTab('settings')");
+  await settle();
+  document.querySelector('#camera-rows .areas-edit').click();
+  await settle();
+  assert.ok(document.querySelector('#areas-dialog').hasAttribute('open'));
+  assert.match(document.querySelector('#areas-img').src, /\/api\/cameras\/c1\/snapshot/);
+  assert.match(document.querySelector('#areas-list').textContent, /Zone: Lane/);
+  const svg = document.querySelector('#areas-svg');
+  svg.getBoundingClientRect = () => ({left: 0, top: 0, width: 200, height: 100});
+  const kind = document.querySelector('#areas-kind');
+  kind.value = 'line';
+  kind.dispatchEvent(new window.Event('change'));
+  for (const [x, y] of [[0, 50], [200, 50], [100, 10]]) {
+    svg.dispatchEvent(new window.MouseEvent('click', {clientX: x, clientY: y, bubbles: true}));
+  }
+  assert.match(document.querySelector('#areas-msg').textContent, /2 points/, 'a line stops at 2 points');
+  document.querySelector('#areas-add').click();
+  assert.match(document.querySelector('#areas-msg').textContent, /name/);
+  document.querySelector('#areas-name').value = 'Gate line';
+  document.querySelector('#areas-add').click();
+  assert.match(document.querySelector('#areas-list').textContent, /Line: Gate line/);
+  document.querySelector('#areas-save').click();
+  await settle();
+  assert.deepEqual(env.savedAreas.lines, [{name: 'Gate line', points: [[0, 0.5], [1, 0.5]]}]);
+  assert.equal(env.savedAreas.zones[0].name, 'Lane');
+  assert.equal(env.savedCameras, undefined, 'saving areas does not touch the camera list');
+  document.querySelector('.areas-drop[data-kind="zones"]').click();
+  assert.doesNotMatch(document.querySelector('#areas-list').textContent, /Lane/);
+}
+
 async function testQuickReview() {
   const make = id => ({date: '2026-11-19', id, timestamp: '2026-11-19T10:00:00Z', category: 'no_helmet',
     status: 'needs_review', event_detection: {confidence: 0.9}});
@@ -329,6 +369,7 @@ async function testQuickReview() {
 (async () => {
   await testQuickReview();
   await testZoneEditor();
+  await testAreasEditor();
   await testSetupFlow();
   await testReviewRenderingAndFilters();
   await testCameraAndVideo();
