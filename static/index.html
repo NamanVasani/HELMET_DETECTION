@@ -333,6 +333,16 @@
   <div class="row"><button type="button" id="zone-undo">Undo point</button><button type="button" id="zone-clear">Whole picture</button><button type="button" id="zone-done" class="primary">Use this zone</button></div>
   <p id="zone-msg" class="notice" role="status"></p>
 </dialog>
+<dialog id="areas-dialog" aria-labelledby="areas-title"><form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2 id="areas-title">Zones and counting lines</h2>
+  <p class="notice">Choose Zone (click 3+ points around an area) or Line (click 2 points across a lane), name it, then Add. Save to apply.</p>
+  <div class="row"><label>Type <select id="areas-kind"><option value="zone">Zone</option><option value="line">Line</option></select></label>
+    <label>Name <input id="areas-name" maxlength="40" placeholder="Gate lane"></label></div>
+  <div class="zone-stage"><img id="areas-img" alt="Latest camera picture"><svg id="areas-svg" viewBox="0 0 1 1" preserveAspectRatio="none" role="img" aria-label="Zones and lines"></svg></div>
+  <div class="row"><button type="button" id="areas-undo">Undo point</button><button type="button" id="areas-add">Add</button><button type="button" id="areas-save" class="primary">Save zones and lines</button></div>
+  <ul id="areas-list"></ul>
+  <p id="areas-msg" class="notice" role="status"></p>
+</dialog>
 <dialog id="help" aria-labelledby="help-title"><form method="dialog"><button class="close" aria-label="Close">×</button></form>
   <h2 id="help-title">Keyboard shortcuts</h2>
   <dl class="keys">

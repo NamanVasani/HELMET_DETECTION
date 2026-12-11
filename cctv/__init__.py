@@ -1,1 +1,1 @@
-"""CCTV add-on features (intrusion alerts, zones)."""
+"""Optional general CCTV features: object detection, zones and line crossing, after-hours intrusion."""

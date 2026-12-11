@@ -839,6 +839,7 @@ function cameraRow(camera = {}) {
     <label class="check"><input type="checkbox" name="enabled" ${camera.enabled === false ? '' : 'checked'}> On</label>
     <button type="button" class="bad drop" aria-label="Remove camera">Remove</button>
     <div class="zone-line"><button type="button" class="zone-edit" ${camera.id ? '' : 'disabled title="Save the camera first"'}>Draw zone</button>
+      <button type="button" class="areas-edit" ${camera.id ? '' : 'disabled title="Save the camera first"'}>Zones &amp; lines</button>
       <span class="zone-info muted"></span></div>`;
   updateZoneInfo(row);
   return row;
@@ -886,6 +887,74 @@ function finishZone() {
   setText('#cameras-msg', 'Zone set. Press Save cameras to apply it.');
   const dialog = $('#zone-dialog');
   if (dialog.close) dialog.close(); else dialog.removeAttribute('open');
+}
+
+const areasEditor = {cameraId: null, areas: {zones: [], lines: []}, points: []};
+function renderAreas() {
+  const {areas, points} = areasEditor;
+  const pts = list => list.map(p => p.join(',')).join(' ');
+  const line = $('#areas-kind').value === 'line';
+  $('#areas-svg').innerHTML = areas.zones.map(z => `<polygon class="zone-shape" points="${pts(z.points)}"></polygon>`).join('')
+    + areas.lines.map(l => `<polyline class="zone-shape" points="${pts(l.points)}"></polyline>`).join('')
+    + (points.length >= 2 ? (line ? `<polyline class="zone-shape" points="${pts(points)}"></polyline>`
+      : `<polygon class="zone-shape" points="${pts(points)}"></polygon>`) : '')
+    + points.map(([x, y]) => `<circle class="zone-dot" cx="${x}" cy="${y}" r="0.008"></circle>`).join('');
+  $('#areas-list').innerHTML = [...areas.zones.map((z, i) => ({kind: 'zones', i, label: `Zone: ${z.name}`})),
+    ...areas.lines.map((l, i) => ({kind: 'lines', i, label: `Line: ${l.name}`}))]
+    .map(item => `<li>${esc(item.label)} <button type="button" class="ghost areas-drop" data-kind="${item.kind}" data-index="${item.i}">Remove</button></li>`).join('')
+    || '<li class="muted">No zones or lines yet.</li>';
+}
+
+async function openAreasEditor(row) {
+  areasEditor.cameraId = row.dataset.id;
+  areasEditor.points = [];
+  areasEditor.areas = {zones: [], lines: []};
+  setText('#areas-msg', '');
+  const image = $('#areas-img');
+  image.onerror = () => setText('#areas-msg', 'No picture from this camera yet. Check it is connected and enabled, then retry.');
+  image.src = `/api/cameras/${encodeURIComponent(row.dataset.id)}/snapshot?t=${Date.now()}`;
+  const dialog = $('#areas-dialog');
+  if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  renderAreas();
+  try {
+    const data = await api(`/api/cameras/${encodeURIComponent(row.dataset.id)}/areas`);
+    areasEditor.areas = data.areas || {zones: [], lines: []};
+    renderAreas();
+  } catch (error) { setText('#areas-msg', error.message); }
+}
+
+function addAreaPoint(event) {
+  const line = $('#areas-kind').value === 'line';
+  if (areasEditor.points.length >= (line ? 2 : 20)) { setText('#areas-msg', line ? 'A line has 2 points. Press Add.' : 'A zone can have at most 20 points.'); return; }
+  const box = $('#areas-svg').getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const clamp = value => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+  areasEditor.points.push([clamp((event.clientX - box.left) / box.width), clamp((event.clientY - box.top) / box.height)]);
+  renderAreas();
+}
+
+function addArea() {
+  const line = $('#areas-kind').value === 'line';
+  const name = $('#areas-name').value.trim();
+  const points = areasEditor.points;
+  if (!name) { setText('#areas-msg', 'Give it a name first.'); return; }
+  if (line ? points.length !== 2 : points.length < 3) { setText('#areas-msg', line ? 'Click 2 points for a line.' : 'Click at least 3 points for a zone.'); return; }
+  const {zones, lines} = areasEditor.areas;
+  if ([...zones, ...lines].some(item => item.name.toLowerCase() === name.toLowerCase())) { setText('#areas-msg', 'That name is already used.'); return; }
+  (line ? lines : zones).push({name, points});
+  areasEditor.points = [];
+  $('#areas-name').value = '';
+  setText('#areas-msg', 'Added. Press Save zones and lines to apply.');
+  renderAreas();
+}
+
+async function saveAreas() {
+  try {
+    const data = await api(`/api/cameras/${encodeURIComponent(areasEditor.cameraId)}/areas`, {method: 'PUT', json: {areas: areasEditor.areas}});
+    areasEditor.areas = data.areas;
+    renderAreas();
+    setText('#areas-msg', 'Zones and lines saved.');
+  } catch (error) { setText('#areas-msg', error.message); }
 }
 
 async function loadSettings() {
@@ -1121,6 +1190,17 @@ function bindOnce() {
   $('#camera-rows').addEventListener('click', event => {
     if (event.target.classList.contains('drop')) event.target.closest('.camera-row').remove();
     else if (event.target.classList.contains('zone-edit')) openZoneEditor(event.target.closest('.camera-row'));
+    else if (event.target.classList.contains('areas-edit')) openAreasEditor(event.target.closest('.camera-row'));
+  });
+  $('#areas-svg').addEventListener('click', addAreaPoint);
+  $('#areas-kind').addEventListener('change', () => { areasEditor.points = []; renderAreas(); });
+  $('#areas-undo').addEventListener('click', () => { areasEditor.points.pop(); renderAreas(); });
+  $('#areas-add').addEventListener('click', addArea);
+  $('#areas-save').addEventListener('click', saveAreas);
+  $('#areas-list').addEventListener('click', event => {
+    if (!event.target.classList.contains('areas-drop')) return;
+    areasEditor.areas[event.target.dataset.kind].splice(Number(event.target.dataset.index), 1);
+    renderAreas();
   });
   $('#zone-svg').addEventListener('click', addZonePoint);
   $('#zone-undo').addEventListener('click', () => { zoneEditor.points.pop(); renderZone(); });

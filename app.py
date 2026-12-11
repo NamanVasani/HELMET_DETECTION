@@ -15,6 +15,7 @@ from ultralytics import YOLO
 from dashboard import DashboardServer
 from cameras import in_zone
 from cctv.intrusion import IntrusionMonitor
+from cctv.objects import ObjectDetector, draw_objects, enabled as cctv_objects_enabled
 from event_store import TESSERACT, associate_objects, clean_expired_events, save_event
 
 PROJECT = Path(__file__).resolve().parent
@@ -397,6 +398,7 @@ class SourcePipeline:
         self.events = 0
         self.ptz, self.ptz_config = None, None
         self.ptz_lock = threading.Lock()
+        self.objects = ObjectDetector() if cctv_objects_enabled() else None
         self.reset()
 
     def configure_ptz(self, config):
@@ -522,6 +524,12 @@ class SourcePipeline:
             "too_close": bool(close_heads), "zoom": round(float(region[2]), 1) if region else None,
             "saved": len(saved), "at": time.time()})
         annotated = draw_detections(frame.copy(), visible)
+        if self.objects is not None:  # optional CCTV objects (HELMET_CCTV_OBJECTS=1); never blocks helmet work
+            try:
+                draw_objects(annotated, self.objects.detect(frame))
+            except Exception:
+                traceback.print_exc()
+                self.objects = None
         if close_heads:
             cv2.rectangle(annotated, (0, 0), (frame.shape[1], 34), (20, 20, 20), -1)
             cv2.putText(annotated, "Too close to judge - move back (about 1.5-2 m)", (10, 23),
