@@ -30,7 +30,7 @@ function makePage({session, status, events = [], role = 'admin'}) {
       body = {user: env.session.user};
     } else if (url.startsWith('/api/events')) body = {events: env.events, total: env.events.length};
     else if (url.startsWith('/api/stats')) body = {totals: {events: 3, helmet: 1, no_helmet: 2, needs_review: 2, confirmed: 1, false_positive: 0, false_positive_rate: 0},
-      days: [{date: '2026-11-01', helmet: 1, no_helmet: 2, events: 3}], cameras: ['Gate 1']};
+      days: [{date: new Date(Date.now() - 86400000).toISOString().slice(0, 10), helmet: 1, no_helmet: 2, events: 3}], cameras: ['Gate 1']};
     else if (url.startsWith('/api/status')) body = env.status;
     else if (url.startsWith('/api/bulk')) { env.bulk = JSON.parse(options.body); body = {results: env.bulk.items.map(i => ({...i, ok: true}))}; }
     else if (url.startsWith('/api/cameras')) {

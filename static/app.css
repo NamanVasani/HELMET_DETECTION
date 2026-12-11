@@ -347,6 +347,7 @@ dialog .close { float: right; min-height: 0; width: 34px; height: 34px; padding:
   .auth { grid-template-columns: 1fr; }
   .auth-side { display: none; }
   #quick-toggle { margin-left: 0; }
+  body { padding-top: env(safe-area-inset-top); }
 }
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr; }

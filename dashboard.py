@@ -33,11 +33,13 @@ SESSION_COOKIE = "helmet_session"
 MAX_VIDEO_BYTES = 250 * 1024 * 1024
 VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".m4v"}
 CODE_FILES = ("app.py", "dashboard.py", "event_store.py", "auth.py", "alerts.py", "cameras.py", "reports_pdf.py",
-              "backup.py", "ptz.py", "static/index.html", "static/app.js", "static/app.css")
+              "backup.py", "ptz.py", "static/index.html", "static/app.js", "static/app.css",
+              "static/sw.js", "static/manifest.webmanifest")
 CSP = ("default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; "
        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 STATIC_FILES = {"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8",
-                "icon.svg": "image/svg+xml"}
+                "icon.svg": "image/svg+xml", "icon-180.png": "image/png", "icon-192.png": "image/png",
+                "icon-512.png": "image/png"}
 
 
 def code_version(project=PROJECT):
@@ -56,6 +58,14 @@ def _is_loopback(host):
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return host == "localhost"
+
+
+def _is_https(request):
+    """True for direct HTTPS, or HTTPS ended by a proxy on this same Mac (Tailscale Serve, cloudflared)."""
+    if request.url.scheme == "https":
+        return True
+    peer = request.client.host if request.client else ""
+    return _is_loopback(peer) and request.headers.get("x-forwarded-proto", "").lower() == "https"
 
 
 class HostOriginMiddleware:
@@ -340,6 +350,17 @@ class DashboardServer:
                 raise HTTPException(404, "Not found")
             return FileResponse(STATIC / name, media_type=STATIC_FILES[name], headers={"Cache-Control": "no-cache"})
 
+        @app.get("/manifest.webmanifest")
+        def manifest():
+            return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json",
+                                headers={"Cache-Control": "no-cache"})
+
+        @app.get("/sw.js")
+        def service_worker():
+            """Served from the root so its scope covers the whole app; it caches only the static shell."""
+            return FileResponse(STATIC / "sw.js", media_type="text/javascript; charset=utf-8",
+                                headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
         @app.get("/helmet-certificate.crt")
         def certificate():
             """Public TLS certificate, so phones can trust this Mac's dashboard. Never the private key."""
@@ -365,7 +386,7 @@ class DashboardServer:
             token = auth.create_session(owner.storage, user["username"])
             response = JSONResponse({"user": user})
             response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="strict", path="/",
-                                secure=request.url.scheme == "https", max_age=auth.SESSION_HOURS * 3600)
+                                secure=_is_https(request), max_age=auth.SESSION_HOURS * 3600)
             return response
 
         @app.post("/api/setup")
