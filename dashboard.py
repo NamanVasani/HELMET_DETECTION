@@ -765,6 +765,13 @@ class DashboardServer:
                 raise HTTPException(404, "Not found")
             return {"id": camera_id, "areas": validate_areas(camera.get("areas"))}
 
+        @app.get("/api/cameras/{camera_id}/counts")
+        def camera_counts(request: Request, camera_id: str):
+            """Live zone and line counts since the app started (any signed-in user may read them)."""
+            require(request, "view")
+            tracker = getattr(owner, "zones", None)
+            return {"id": camera_id, "counts": tracker.get_counts(camera_id) if tracker else {"zones": {}, "lines": {}}}
+
         @app.put("/api/cameras/{camera_id}/areas")
         async def camera_areas_put(request: Request, camera_id: str):
             user = require(request, "admin")

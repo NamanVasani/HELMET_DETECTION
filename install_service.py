@@ -25,7 +25,23 @@ RUNTIME_FILES = ("app.py", "dashboard.py", "event_store.py", "auth.py", "alerts.
 TUNNEL_HOSTS = ("*.trycloudflare.com",)
 
 
-def service_config(runtime, lan_hosts=None, tls=None, tunnel=False):
+def tailscale_hosts(run=subprocess.run):
+    """This Mac's private Tailscale name (e.g. mac.tail1234.ts.net) if Tailscale is installed and signed in."""
+    for binary in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        try:
+            result = run([binary, "status", "--json"], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0:
+            try:
+                name = (json.loads(result.stdout).get("Self") or {}).get("DNSName", "").rstrip(".").lower()
+            except ValueError:
+                return []
+            return [name] if name.endswith(".ts.net") else []
+    return []
+
+
+def service_config(runtime, lan_hosts=None, tls=None, tunnel=False, private_hosts=()):
     config = {"Label": LABEL,
             "ProgramArguments": [str(runtime / ".venv/bin/python"), "-u", str(runtime / ENTRY)],
             "WorkingDirectory": str(runtime), "RunAtLoad": True, "KeepAlive": True,
@@ -45,6 +61,11 @@ def service_config(runtime, lan_hosts=None, tls=None, tunnel=False):
         hosts = [item for item in config["EnvironmentVariables"].get("HELMET_ALLOWED_HOSTS", "").split(",") if item]
         config["EnvironmentVariables"].update({"HELMET_AUTH": "1",
                                                "HELMET_ALLOWED_HOSTS": ",".join(hosts + list(TUNNEL_HOSTS))})
+    if private_hosts:
+        # Tailscale Serve (docs/PHONE_APP.md): only the owner's own devices can reach this name; login stays required.
+        hosts = [item for item in config["EnvironmentVariables"].get("HELMET_ALLOWED_HOSTS", "").split(",") if item]
+        config["EnvironmentVariables"].update({"HELMET_AUTH": "1", "HELMET_ALLOWED_HOSTS": ",".join(
+            hosts + [item for item in private_hosts if item not in hosts])})
     return config
 
 
@@ -71,6 +92,8 @@ def prepare_runtime(project, runtime):
     for name in RUNTIME_FILES:
         shutil.copy2(project / name, runtime / name)
     shutil.copytree(project / "static", runtime / "static", dirs_exist_ok=True)
+    shutil.copytree(project / "cctv", runtime / "cctv", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__"))  # objects, zones, intrusion (imported by app.py)
     (runtime / "hi.py").unlink(missing_ok=True)  # detector entry was renamed to app.py
     if (project / "thresholds.json").is_file():
         shutil.copy2(project / "thresholds.json", runtime / "thresholds.json")
@@ -220,7 +243,8 @@ def main():
         (runtime / "storage").chmod(0o700)
         hosts = lan_hosts() if args.lan else None
         tls = ensure_certificate(runtime, hosts) if args.lan else None
-        agent.write_bytes(plistlib.dumps(service_config(runtime, hosts, tls, tunnel=args.tunnel)))
+        agent.write_bytes(plistlib.dumps(service_config(runtime, hosts, tls, tunnel=args.tunnel,
+                                                          private_hosts=tailscale_hosts())))
         agent.chmod(0o600)
         subprocess.run(["launchctl", "bootstrap", domain, str(agent)], check=True)
         wait_ready()

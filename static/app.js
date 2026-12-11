@@ -231,11 +231,13 @@ function cardHtml(event, index) {
   const when = isNaN(time) ? esc(event.timestamp) : `${esc(event.date)} ${esc(time.toLocaleTimeString())}`;
   const selected = state.selected.has(key);
   const privacy = event.privacy && event.privacy.faces_blurred ? ` · ${esc(event.privacy.faces_blurred)} face(s) blurred` : '';
+  const intrusion = category === 'intrusion';
+  const seen = (event.detections || [detection]).map(item => esc(item.class_name || 'object') + (item.track_id != null ? ' #' + esc(item.track_id) : '')).join(', ');
   const plateNote = event.plate_text ? (event.plate_format_valid ? ' ✓ format' : ' · unusual format') : '';
   const controls = can('review') ? `<div class="actions">
       <label>Review <select name="review-status">${Object.entries(STATUS_LABELS).map(([value, text]) =>
         `<option value="${value}" ${status === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
-      <label>Plate text <input name="plate-text" maxlength="16" value="${esc(event.plate_text || '')}" autocomplete="off"></label>
+      ${intrusion ? '' : `<label>Plate text <input name="plate-text" maxlength="16" value="${esc(event.plate_text || '')}" autocomplete="off"></label>`}
       <button type="button" class="ok save">Save</button>
       ${can('delete') ? '<button type="button" class="bad remove">Remove</button>' : ''}
     </div>` : '';
@@ -247,12 +249,12 @@ function cardHtml(event, index) {
     <p class="notice"><span class="badge ${esc(status)}">${esc(STATUS_LABELS[status] || status)}</span>${detection.zoomed ? ' <span class="badge zoomed" title="Caught by auto-zoom on a distant rider">🔍 Auto-zoom</span>' : ''} ${sourceText(event)} · time is processing time${privacy}</p>
     <div class="images">
       <figure><button type="button" class="zoom" data-src="${base}person.jpg" data-caption="${esc(label)} person crop"><img src="${base}person.jpg" alt="${esc(label)} person crop" loading="lazy"></button><figcaption>Person</figcaption></figure>
-      <figure>${files.plate ? `<button type="button" class="zoom" data-src="${base}plate.jpg" data-caption="Suggested plate"><img src="${base}plate.jpg" alt="Suggested number plate" loading="lazy"></button>` : '<div class="noimg">No plate matched</div>'}
-        <figcaption>Plate · ${esc(event.plate_text || 'not read')}${plateNote}</figcaption></figure>
+      ${intrusion ? `<figure><button type="button" class="zoom" data-src="${base}event.jpg" data-caption="Whole frame"><img src="${base}event.jpg" alt="Whole camera frame" loading="lazy"></button><figcaption>Whole frame</figcaption></figure>` : `<figure>${files.plate ? `<button type="button" class="zoom" data-src="${base}plate.jpg" data-caption="Suggested plate"><img src="${base}plate.jpg" alt="Suggested number plate" loading="lazy"></button>` : '<div class="noimg">No plate matched</div>'}
+        <figcaption>Plate · ${esc(event.plate_text || 'not read')}${plateNote}</figcaption></figure>`}
     </div>
-    <p class="notice">Score ${esc(Number(detection.confidence).toFixed(2))} · Rider ${event.rider ? '#' + esc(event.rider.track_id ?? '—') : 'not matched'} · Bike ${event.bike ? '#' + esc(event.bike.track_id ?? '—') : 'not matched'} · Association: ${esc(event.association_status)}
+    ${intrusion ? `<p class="notice">Score ${esc(Number(detection.confidence).toFixed(2))} · Seen: ${seen} during closed hours</p>` : `<p class="notice">Score ${esc(Number(detection.confidence).toFixed(2))} · Rider ${event.rider ? '#' + esc(event.rider.track_id ?? '—') : 'not matched'} · Bike ${event.bike ? '#' + esc(event.bike.track_id ?? '—') : 'not matched'} · Association: ${esc(event.association_status)}
       · <button type="button" class="ghost zoom context" data-src="${base}event.jpg" data-caption="Event context">Context</button></p>
-    <p class="notice">${event.rider && event.bike ? 'Rider and bike suggested; verify the traffic context.' : 'Vehicle context not verified; this may be a head-only test capture.'}</p>
+    <p class="notice">${event.rider && event.bike ? 'Rider and bike suggested; verify the traffic context.' : 'Vehicle context not verified; this may be a head-only test capture.'}</p>`}
     ${controls}
   </article>`;
 }
@@ -272,7 +274,7 @@ function quickCardHtml(event, index) {
       <button type="button" class="zoom" data-src="${base}event.jpg" data-caption="Event context"><img src="${base}event.jpg" alt="Event context"></button>
     </div>
     ${(event.files || {}).plate ? `<img class="quick-plate" src="${base}plate.jpg" alt="Suggested number plate">` : ''}
-    <label>Plate text <input name="plate-text" maxlength="16" value="${esc(event.plate_text || '')}" autocomplete="off"></label>
+    ${category === 'intrusion' ? '' : `<label>Plate text <input name="plate-text" maxlength="16" value="${esc(event.plate_text || '')}" autocomplete="off"></label>`}
     <div class="quick-actions">
       <button type="button" class="ok quick-act" data-status="confirmed">✓ Confirm <small>c</small></button>
       <button type="button" class="bad quick-act" data-status="false_positive">✗ False positive <small>f</small></button>
@@ -1039,10 +1041,13 @@ function fillIntrusion(settings, cameras) {
     form.elements[key].value = settings[key] ?? '';
   }
   const schedules = settings.cameras || {};
-  const names = [...new Set([...cameras.map(camera => camera.name), ...Object.keys(schedules)])];
-  $('#intrusion-rows').innerHTML = names.map(name => {
-    const item = schedules[name] || {enabled: false, start: '23:00', end: '06:00', classes: ['person']};
-    return `<fieldset class="row intrusion-row" data-camera="${esc(name)}"><legend>${esc(name)}</legend>
+  // Schedules are kept by camera id so renaming a camera keeps them; older ones saved by name still load.
+  const rows = cameras.map(camera => ({key: camera.id, label: camera.name, item: schedules[camera.id] || schedules[camera.name]}));
+  const known = new Set(cameras.flatMap(camera => [camera.id, camera.name]));
+  Object.keys(schedules).filter(key => !known.has(key)).forEach(key => rows.push({key, label: key, item: schedules[key]}));
+  $('#intrusion-rows').innerHTML = rows.map(({key, label, item: saved}) => {
+    const item = saved || {enabled: false, start: '23:00', end: '06:00', classes: ['person']};
+    return `<fieldset class="row intrusion-row" data-camera="${esc(key)}"><legend>${esc(label)}</legend>
       <label class="check"><input type="checkbox" class="i-on" ${item.enabled ? 'checked' : ''}> Watch</label>
       <label>From <input type="time" class="i-start" value="${esc(item.start)}"></label>
       <label>To <input type="time" class="i-end" value="${esc(item.end)}"></label>

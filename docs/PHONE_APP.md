@@ -42,15 +42,16 @@ real HTTPS certificate, to your own devices only.
    (If `tailscale` is "not found", use `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 8003`.)
    It prints an address like `https://my-mac.tail1234.ts.net`.
    **Never use `tailscale funnel`** — funnel puts the app on the public internet.
-2. Tell Helmet to accept that name. Start Helmet with your tailnet name added, for example:
+2. Tell Helmet to accept that name. **If Helmet runs as the background service, this is automatic:** reinstall
+   or update the service once Tailscale is signed in, and it adds your Mac's `*.ts.net` name by itself.
+   If you start Helmet by hand instead, add your name like this:
 
    ```
-   HELMET_ALLOWED_HOSTS="*.tail1234.ts.net" .venv/bin/python dashboard.py
+   HELMET_ALLOWED_HOSTS="mac.tail1234.ts.net" .venv/bin/python dashboard.py
    ```
 
-   (Use your own tailnet name. If Helmet runs as the background service, add the same value to
-   `HELMET_ALLOWED_HOSTS` in its settings, or ask Claude to do it.) Without this Helmet answers
-   "Use this dashboard from its configured address" — that is the safety check working.
+   Without this Helmet answers "Use this dashboard from its configured address" — that is the safety
+   check working.
 3. To stop sharing later: `tailscale serve reset`.
 
 ---

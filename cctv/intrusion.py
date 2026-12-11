@@ -212,8 +212,16 @@ class IntrusionMonitor:
             self.detector.settings = load_settings(self.root)
             self.loaded_at = self.clock()
 
-    def process(self, camera, frame, detections, in_zone=None, source=None):
+    def watching(self, *names):
+        """True when night watch is on for this camera (by id or name), so the people detector is needed."""
         self._refresh()
+        return any(self.detector.schedule_for(name) for name in names)
+
+    def process(self, camera, frame, detections, in_zone=None, source=None, aliases=()):
+        self._refresh()
+        # Schedules are saved by camera id; older settings used the camera name, so try each alias in turn.
+        saved = self.detector.settings.get("cameras") or {}
+        camera = next((key for key in (camera, *aliases) if key in saved), camera)
         hits = self.detector.update(camera, detections, in_zone)
         if not hits:
             return None
