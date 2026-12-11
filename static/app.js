@@ -1269,3 +1269,5 @@ async function boot() {
 
 $('#auth-form').addEventListener('submit', submitAuth);
 boot();
+// Installable phone app: the worker caches only the static shell (see static/sw.js), never API data.
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
