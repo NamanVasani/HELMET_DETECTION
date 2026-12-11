@@ -79,6 +79,7 @@
       <div class="segmented" role="group" aria-label="Category">
         <button type="button" class="category-filter" data-category="no_helmet" aria-pressed="true">No helmet</button>
         <button type="button" class="category-filter" data-category="helmet" aria-pressed="false">Helmet</button>
+        <button type="button" class="category-filter" data-category="intrusion" aria-pressed="false">Intrusion</button>
         <button type="button" class="category-filter" data-category="" aria-pressed="false">All</button>
       </div>
       <label class="search grow"><svg class="ic"><use href="#i-search"/></svg><input id="f-q" type="search" placeholder="Search plate or event ID" maxlength="32" autocomplete="off" aria-label="Search plate or event"></label>
@@ -251,6 +252,30 @@
       </details>
       <div class="row"><button type="submit" class="primary">Save alerts</button><button type="button" id="alert-test">Send test alert</button></div>
       <p id="alerts-msg" class="notice" role="status"></p>
+    </form>
+
+    <form id="intrusion-form" class="panel">
+      <div class="panel-head"><h2>After-hours intrusion</h2><p class="notice">Alert when a chosen object is seen on a camera during its closed hours. Times can cross midnight, e.g. 23:00 to 06:00.</p></div>
+      <div class="option-list">
+        <label class="check"><input type="checkbox" name="enabled"> Watch for intrusions</label>
+      </div>
+      <div class="two">
+        <label>Time zone <input name="timezone" placeholder="Asia/Kolkata"></label>
+        <label>Confirm over frames <input type="number" name="confirm_frames" min="1" max="30"></label>
+        <label>Seconds between alerts per camera <input type="number" name="cooldown_seconds" min="0" max="86400"></label>
+        <label>Minimum score <input type="number" name="min_confidence" min="0" max="1" step="0.05"></label>
+      </div>
+      <div id="intrusion-rows"></div>
+      <details class="group"><summary>Phone push <span class="muted">free via ntfy.sh</span></summary>
+        <label class="check"><input type="checkbox" name="ntfy_enabled"> Send phone push</label>
+        <div class="two">
+          <label>ntfy topic <input name="ntfy_topic" placeholder="a long private name" autocomplete="off"></label>
+          <label>ntfy server <input type="url" name="ntfy_server" placeholder="https://ntfy.sh"></label>
+        </div>
+        <p class="notice">Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic can read it, so pick a hard-to-guess name.</p>
+      </details>
+      <div class="row"><button type="submit" class="primary">Save intrusion alerts</button></div>
+      <p id="intrusion-msg" class="notice" role="status"></p>
     </form>
 
     <div class="panel">

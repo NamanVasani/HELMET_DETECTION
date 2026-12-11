@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 STORAGE = Path(os.environ.get("HELMET_STORAGE", ROOT / "storage")).resolve()
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
 EVENT_RE = re.compile(r"event_[\w-]{1,80}\Z")
-EVENT_CATEGORIES = {"helmet", "no_helmet"}
+EVENT_CATEGORIES = {"helmet", "no_helmet", "intrusion"}
 REVIEW_STATUSES = ("needs_review", "confirmed", "false_positive")
 
 
@@ -426,6 +426,46 @@ def save_event(frame, event_detection, detections, association, ocr=read_plate_t
             raise OSError("Could not save event images")
         if plate_crop is not None and plate_crop.size and not cv2.imwrite(str(folder / "plate.jpg"), plate_crop):
             raise OSError("Could not save plate crop")
+        (folder / "event.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        with _database(root) as connection:
+            _write_row(connection, metadata)
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return metadata
+
+
+def save_intrusion_event(frame, hits, root=STORAGE, source=None, confirmation_frames=1):
+    """Save an after-hours intrusion: crop of the strongest object (person.jpg) plus the whole frame (event.jpg).
+
+    `hits` use the shared detection format with "bbox": [x1, y1, x2, y2].
+    """
+    now = datetime.now().astimezone()
+    day = now.date().isoformat()
+    event_id = "event_" + now.strftime("%H%M%S_%f")
+    folder = Path(root) / day / "intrusion" / event_id
+    main = max(hits, key=lambda item: float(item.get("confidence") or 0))
+    crop = _crop(frame, main["bbox"], 0.12)
+    if not crop.size:
+        raise ValueError("Detection is outside the image")
+
+    def summary(item):
+        return {"class_name": item.get("class_name"), "confidence": item.get("confidence"),
+                "track_id": item.get("track_id"), "box": [float(v) for v in item["bbox"]]}
+
+    metadata = {
+        "id": event_id, "date": day, "timestamp": now.isoformat(timespec="seconds"),
+        "source": source or {"type": "camera"}, "status": "needs_review", "category": "intrusion",
+        "confirmation_frames": confirmation_frames, "association_status": "not applicable",
+        "detections": [summary(item) for item in hits], "event_detection": summary(main),
+        "rider": None, "bike": None, "plate": None, "plate_text": "", "plate_format_valid": False,
+        "privacy": {"faces_blurred": 0, "plate_dropped": False},
+        "files": {"person": "person.jpg", "event": "event.jpg", "plate": None},
+    }
+    folder.mkdir(parents=True, exist_ok=False)
+    try:
+        if not cv2.imwrite(str(folder / "person.jpg"), crop) or not cv2.imwrite(str(folder / "event.jpg"), frame):
+            raise OSError("Could not save event images")
         (folder / "event.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         with _database(root) as connection:
             _write_row(connection, metadata)

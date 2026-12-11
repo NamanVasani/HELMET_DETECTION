@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
 
 COPY app.py dashboard.py event_store.py auth.py alerts.py cameras.py reports_pdf.py backup.py ptz.py manage.py \
      model-manifest.json thresholds.json best.pt ./
+COPY cctv ./cctv
 COPY static ./static
 COPY models ./models
 

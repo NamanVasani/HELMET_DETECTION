@@ -549,7 +549,7 @@ class DashboardServer:
         @app.get("/media/{day}/{category}/{event_id}/{name}")
         def media(request: Request, day: str, category: str, event_id: str, name: str):
             require(request, "view")
-            if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and category in {"helmet", "no_helmet"}
+            if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and category in {"helmet", "no_helmet", "intrusion"}
                     and re.fullmatch(r"event_[\w-]{1,80}", event_id) and name in {"person.jpg", "plate.jpg", "event.jpg"}):
                 raise HTTPException(404, "Not found")
             try:
@@ -762,6 +762,25 @@ class DashboardServer:
                 raise HTTPException(502, f"Alert failed: {exc}") from exc
             audit(user, "alert_test", "", {"result": result})
             return {"result": result}
+
+        @app.get("/api/settings/intrusion")
+        def intrusion_get(request: Request):
+            require(request, "admin")
+            from cctv.intrusion import load_settings
+            return load_settings(owner.storage)
+
+        @app.put("/api/settings/intrusion")
+        async def intrusion_put(request: Request):
+            user = require(request, "admin")
+            from cctv.intrusion import save_settings
+            data = await read_json(request, limit=20_000)
+            try:
+                saved = save_settings(owner.storage, data)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            audit(user, "intrusion_saved", "", {"enabled": saved["enabled"], "cameras": sorted(saved["cameras"]),
+                                                "ntfy": saved["ntfy_enabled"]})
+            return saved
 
         @app.get("/api/users")
         def users_list(request: Request):
