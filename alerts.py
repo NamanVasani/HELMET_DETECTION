@@ -250,7 +250,45 @@ class AlertDispatcher:
         except queue.Full:
             logging.warning("Alert queue full; dropping alert for %s", event.get("id"))
 
+    def deliver_intrusion(self, event, image_path=None):
+        """After-hours intrusion: the intrusion feature has its own cooldown, so no category/interval filter here.
+
+        Goes to the normal channels when alerts are on, and to the ntfy phone push when that is on.
+        """
+        from cctv import intrusion
+        settings = load_settings(self.root)
+        push = intrusion.load_settings(self.root)
+        text = intrusion.message_for(event)
+        link = f"{settings['dashboard_url'].rstrip('/')}/?date={event['date']}&event={event['id']}"
+        channels = []
+        if push.get("ntfy_enabled") and push.get("ntfy_topic"):
+            intrusion.send_ntfy(push, "Helmet: after-hours intrusion", f"{text} Review: {link}")
+            channels.append("ntfy")
+        if settings["enabled"]:
+            text = f"{text} Needs human review: {link}"
+            if settings["webhook_url"]:
+                send_webhook(settings, event, text, link)
+                channels.append("webhook")
+            if settings["email_enabled"]:
+                attachment = None
+                if image_path:
+                    try:
+                        attachment = Path(image_path).read_bytes()
+                    except OSError:
+                        attachment = None
+                send_email(settings, event, text, attachment)
+                channels.append("email")
+            if settings["whatsapp_enabled"]:
+                send_whatsapp(settings, text)
+                channels.append("whatsapp")
+        if not channels:
+            return "disabled"
+        self.sent += 1
+        return "sent:" + ",".join(channels)
+
     def deliver(self, event, image_path=None, force=False):
+        if event.get("category") == "intrusion" and not force:
+            return self.deliver_intrusion(event, image_path)
         settings = load_settings(self.root)
         if not force:
             if not settings["enabled"] or event.get("category") not in settings["categories"]:

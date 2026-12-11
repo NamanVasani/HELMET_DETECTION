@@ -14,6 +14,7 @@ from ultralytics import YOLO
 
 from dashboard import DashboardServer
 from cameras import in_zone
+from cctv.intrusion import IntrusionMonitor
 from cctv.objects import ObjectDetector, draw_objects, enabled as cctv_objects_enabled
 from event_store import TESSERACT, associate_objects, clean_expired_events, save_event
 
@@ -497,6 +498,19 @@ class SourcePipeline:
             if alerts is not None:
                 folder = Path(dashboard.storage) / event["date"] / event["category"] / event["id"]
                 alerts.notify(event, folder / "person.jpg")
+        intrusion = getattr(dashboard, "intrusion", None)
+        if isinstance(intrusion, IntrusionMonitor):  # after-hours intrusion alerts (cctv/intrusion.py)
+            try:
+                found = [{"class_name": item["class_name"], "confidence": item.get("confidence"),
+                          "bbox": list(item["box"]), "track_id": item.get("track_id")}
+                         for item in detections if item["class_name"] != "face"]
+                intrusion_event = intrusion.process(
+                    source.get("camera") or self.key, frame, found, source=source,
+                    in_zone=(lambda item: in_zone(zone, item["bbox"], frame.shape[1], frame.shape[0])) if zone else None)
+                if intrusion_event:
+                    print(f"Saved intrusion {intrusion_event['id']} from {self.key} — review at {dashboard.url}")
+            except Exception as exc:  # an intrusion problem must never stop helmet detection
+                print(f"Intrusion check failed: {exc}")
 
         visible = [item for item in detections
                    if item["class_name"] not in {"helmet", "no-helmet"}
@@ -695,6 +709,7 @@ def main():
         backup.BackupScheduler(dashboard.storage, destination).start()
     cameras = CameraManager(dashboard.storage)
     dashboard.alerts = alerts
+    dashboard.intrusion = IntrusionMonitor(dashboard.storage, alerts)
     print(f"Dashboard: {dashboard.url}")
     try:
         while True:

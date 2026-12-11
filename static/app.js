@@ -217,9 +217,11 @@ function sourceText(event) {
   return 'Source not recorded';
 }
 
+const CATEGORY_LABELS = {helmet: 'Helmet', no_helmet: 'No helmet', intrusion: 'Intrusion'};
+
 function cardHtml(event, index) {
   const category = event.category || 'no_helmet';
-  const label = category === 'helmet' ? 'Helmet' : 'No helmet';
+  const label = CATEGORY_LABELS[category] || 'No helmet';
   const files = event.files || {};
   const detection = event.event_detection || event.helmet || event.no_helmet || {};
   const status = event.status || 'needs_review';
@@ -257,7 +259,7 @@ function cardHtml(event, index) {
 
 function quickCardHtml(event, index) {
   const category = event.category || 'no_helmet';
-  const label = category === 'helmet' ? 'Helmet' : 'No helmet';
+  const label = CATEGORY_LABELS[category] || 'No helmet';
   const detection = event.event_detection || event.helmet || event.no_helmet || {};
   const base = eventBase(event);
   const time = new Date(event.timestamp);
@@ -964,6 +966,7 @@ async function loadSettings() {
       if (!data.cameras.length) rows.innerHTML = '<p class="empty">No cameras yet. Add an RTSP stream from a CCTV recorder or IP camera.</p>';
     }),
     api('/api/settings/alerts').then(fillAlerts),
+    Promise.all([api('/api/settings/intrusion'), api('/api/cameras')]).then(([settings, data]) => fillIntrusion(settings, data.cameras || [])),
     loadUsers(),
     api('/api/audit?limit=200').then(data => {
       $('#audit-rows').innerHTML = data.entries.map(entry => `<tr><td>${esc(entry.at.replace('T', ' ').slice(0, 19))}</td>
@@ -1027,6 +1030,47 @@ async function saveAlerts(event) {
     fillAlerts(await api('/api/settings/alerts', {method: 'PUT', json: payload}));
     setText('#alerts-msg', 'Alert settings saved.');
   } catch (error) { setText('#alerts-msg', error.message); }
+}
+
+function fillIntrusion(settings, cameras) {
+  const form = $('#intrusion-form');
+  for (const key of ['enabled', 'ntfy_enabled']) form.elements[key].checked = Boolean(settings[key]);
+  for (const key of ['timezone', 'confirm_frames', 'cooldown_seconds', 'min_confidence', 'ntfy_topic', 'ntfy_server']) {
+    form.elements[key].value = settings[key] ?? '';
+  }
+  const schedules = settings.cameras || {};
+  const names = [...new Set([...cameras.map(camera => camera.name), ...Object.keys(schedules)])];
+  $('#intrusion-rows').innerHTML = names.map(name => {
+    const item = schedules[name] || {enabled: false, start: '23:00', end: '06:00', classes: ['person']};
+    return `<fieldset class="row intrusion-row" data-camera="${esc(name)}"><legend>${esc(name)}</legend>
+      <label class="check"><input type="checkbox" class="i-on" ${item.enabled ? 'checked' : ''}> Watch</label>
+      <label>From <input type="time" class="i-start" value="${esc(item.start)}"></label>
+      <label>To <input type="time" class="i-end" value="${esc(item.end)}"></label>
+      <label>Objects <input class="i-classes" value="${esc((item.classes || ['person']).join(', '))}" placeholder="person"></label>
+    </fieldset>`;
+  }).join('') || '<p class="empty">Add a CCTV camera first, then set its closed hours here.</p>';
+}
+
+async function saveIntrusion(event) {
+  event.preventDefault();
+  const form = $('#intrusion-form').elements;
+  const cameras = {};
+  $$('#intrusion-rows .intrusion-row').forEach(row => {
+    cameras[row.dataset.camera] = {enabled: row.querySelector('.i-on').checked, start: row.querySelector('.i-start').value || '23:00',
+      end: row.querySelector('.i-end').value || '06:00', classes: row.querySelector('.i-classes').value || 'person'};
+  });
+  const payload = {
+    enabled: form.enabled.checked, ntfy_enabled: form.ntfy_enabled.checked, cameras,
+    timezone: form.timezone.value.trim() || 'Asia/Kolkata', ntfy_topic: form.ntfy_topic.value.trim(),
+    ntfy_server: form.ntfy_server.value.trim() || 'https://ntfy.sh',
+    confirm_frames: Number(form.confirm_frames.value || 3), cooldown_seconds: Number(form.cooldown_seconds.value || 0),
+    min_confidence: Number(form.min_confidence.value || 0.5),
+  };
+  try {
+    const saved = await api('/api/settings/intrusion', {method: 'PUT', json: payload});
+    fillIntrusion(saved, []);
+    setText('#intrusion-msg', 'Intrusion settings saved.');
+  } catch (error) { setText('#intrusion-msg', error.message); }
 }
 
 async function testAlert() {
@@ -1164,6 +1208,7 @@ function bindOnce() {
   $('#zone-done').addEventListener('click', finishZone);
   $('#alerts-form').addEventListener('submit', saveAlerts);
   $('#alert-test').addEventListener('click', testAlert);
+  $('#intrusion-form').addEventListener('submit', saveIntrusion);
   $('#user-rows').addEventListener('change', onUserTable);
   $('#user-rows').addEventListener('click', onUserTable);
   $('#user-form').addEventListener('submit', addUser);
