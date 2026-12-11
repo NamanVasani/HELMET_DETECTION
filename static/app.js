@@ -217,9 +217,11 @@ function sourceText(event) {
   return 'Source not recorded';
 }
 
+const CATEGORY_LABELS = {helmet: 'Helmet', no_helmet: 'No helmet', intrusion: 'Intrusion'};
+
 function cardHtml(event, index) {
   const category = event.category || 'no_helmet';
-  const label = category === 'helmet' ? 'Helmet' : 'No helmet';
+  const label = CATEGORY_LABELS[category] || 'No helmet';
   const files = event.files || {};
   const detection = event.event_detection || event.helmet || event.no_helmet || {};
   const status = event.status || 'needs_review';
@@ -257,7 +259,7 @@ function cardHtml(event, index) {
 
 function quickCardHtml(event, index) {
   const category = event.category || 'no_helmet';
-  const label = category === 'helmet' ? 'Helmet' : 'No helmet';
+  const label = CATEGORY_LABELS[category] || 'No helmet';
   const detection = event.event_detection || event.helmet || event.no_helmet || {};
   const base = eventBase(event);
   const time = new Date(event.timestamp);
@@ -837,6 +839,7 @@ function cameraRow(camera = {}) {
     <label class="check"><input type="checkbox" name="enabled" ${camera.enabled === false ? '' : 'checked'}> On</label>
     <button type="button" class="bad drop" aria-label="Remove camera">Remove</button>
     <div class="zone-line"><button type="button" class="zone-edit" ${camera.id ? '' : 'disabled title="Save the camera first"'}>Draw zone</button>
+      <button type="button" class="areas-edit" ${camera.id ? '' : 'disabled title="Save the camera first"'}>Zones &amp; lines</button>
       <span class="zone-info muted"></span></div>`;
   updateZoneInfo(row);
   return row;
@@ -886,6 +889,74 @@ function finishZone() {
   if (dialog.close) dialog.close(); else dialog.removeAttribute('open');
 }
 
+const areasEditor = {cameraId: null, areas: {zones: [], lines: []}, points: []};
+function renderAreas() {
+  const {areas, points} = areasEditor;
+  const pts = list => list.map(p => p.join(',')).join(' ');
+  const line = $('#areas-kind').value === 'line';
+  $('#areas-svg').innerHTML = areas.zones.map(z => `<polygon class="zone-shape" points="${pts(z.points)}"></polygon>`).join('')
+    + areas.lines.map(l => `<polyline class="zone-shape" points="${pts(l.points)}"></polyline>`).join('')
+    + (points.length >= 2 ? (line ? `<polyline class="zone-shape" points="${pts(points)}"></polyline>`
+      : `<polygon class="zone-shape" points="${pts(points)}"></polygon>`) : '')
+    + points.map(([x, y]) => `<circle class="zone-dot" cx="${x}" cy="${y}" r="0.008"></circle>`).join('');
+  $('#areas-list').innerHTML = [...areas.zones.map((z, i) => ({kind: 'zones', i, label: `Zone: ${z.name}`})),
+    ...areas.lines.map((l, i) => ({kind: 'lines', i, label: `Line: ${l.name}`}))]
+    .map(item => `<li>${esc(item.label)} <button type="button" class="ghost areas-drop" data-kind="${item.kind}" data-index="${item.i}">Remove</button></li>`).join('')
+    || '<li class="muted">No zones or lines yet.</li>';
+}
+
+async function openAreasEditor(row) {
+  areasEditor.cameraId = row.dataset.id;
+  areasEditor.points = [];
+  areasEditor.areas = {zones: [], lines: []};
+  setText('#areas-msg', '');
+  const image = $('#areas-img');
+  image.onerror = () => setText('#areas-msg', 'No picture from this camera yet. Check it is connected and enabled, then retry.');
+  image.src = `/api/cameras/${encodeURIComponent(row.dataset.id)}/snapshot?t=${Date.now()}`;
+  const dialog = $('#areas-dialog');
+  if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  renderAreas();
+  try {
+    const data = await api(`/api/cameras/${encodeURIComponent(row.dataset.id)}/areas`);
+    areasEditor.areas = data.areas || {zones: [], lines: []};
+    renderAreas();
+  } catch (error) { setText('#areas-msg', error.message); }
+}
+
+function addAreaPoint(event) {
+  const line = $('#areas-kind').value === 'line';
+  if (areasEditor.points.length >= (line ? 2 : 20)) { setText('#areas-msg', line ? 'A line has 2 points. Press Add.' : 'A zone can have at most 20 points.'); return; }
+  const box = $('#areas-svg').getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const clamp = value => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+  areasEditor.points.push([clamp((event.clientX - box.left) / box.width), clamp((event.clientY - box.top) / box.height)]);
+  renderAreas();
+}
+
+function addArea() {
+  const line = $('#areas-kind').value === 'line';
+  const name = $('#areas-name').value.trim();
+  const points = areasEditor.points;
+  if (!name) { setText('#areas-msg', 'Give it a name first.'); return; }
+  if (line ? points.length !== 2 : points.length < 3) { setText('#areas-msg', line ? 'Click 2 points for a line.' : 'Click at least 3 points for a zone.'); return; }
+  const {zones, lines} = areasEditor.areas;
+  if ([...zones, ...lines].some(item => item.name.toLowerCase() === name.toLowerCase())) { setText('#areas-msg', 'That name is already used.'); return; }
+  (line ? lines : zones).push({name, points});
+  areasEditor.points = [];
+  $('#areas-name').value = '';
+  setText('#areas-msg', 'Added. Press Save zones and lines to apply.');
+  renderAreas();
+}
+
+async function saveAreas() {
+  try {
+    const data = await api(`/api/cameras/${encodeURIComponent(areasEditor.cameraId)}/areas`, {method: 'PUT', json: {areas: areasEditor.areas}});
+    areasEditor.areas = data.areas;
+    renderAreas();
+    setText('#areas-msg', 'Zones and lines saved.');
+  } catch (error) { setText('#areas-msg', error.message); }
+}
+
 async function loadSettings() {
   const tasks = [
     api('/api/cameras').then(data => {
@@ -895,6 +966,7 @@ async function loadSettings() {
       if (!data.cameras.length) rows.innerHTML = '<p class="empty">No cameras yet. Add an RTSP stream from a CCTV recorder or IP camera.</p>';
     }),
     api('/api/settings/alerts').then(fillAlerts),
+    Promise.all([api('/api/settings/intrusion'), api('/api/cameras')]).then(([settings, data]) => fillIntrusion(settings, data.cameras || [])),
     loadUsers(),
     api('/api/audit?limit=200').then(data => {
       $('#audit-rows').innerHTML = data.entries.map(entry => `<tr><td>${esc(entry.at.replace('T', ' ').slice(0, 19))}</td>
@@ -958,6 +1030,47 @@ async function saveAlerts(event) {
     fillAlerts(await api('/api/settings/alerts', {method: 'PUT', json: payload}));
     setText('#alerts-msg', 'Alert settings saved.');
   } catch (error) { setText('#alerts-msg', error.message); }
+}
+
+function fillIntrusion(settings, cameras) {
+  const form = $('#intrusion-form');
+  for (const key of ['enabled', 'ntfy_enabled']) form.elements[key].checked = Boolean(settings[key]);
+  for (const key of ['timezone', 'confirm_frames', 'cooldown_seconds', 'min_confidence', 'ntfy_topic', 'ntfy_server']) {
+    form.elements[key].value = settings[key] ?? '';
+  }
+  const schedules = settings.cameras || {};
+  const names = [...new Set([...cameras.map(camera => camera.name), ...Object.keys(schedules)])];
+  $('#intrusion-rows').innerHTML = names.map(name => {
+    const item = schedules[name] || {enabled: false, start: '23:00', end: '06:00', classes: ['person']};
+    return `<fieldset class="row intrusion-row" data-camera="${esc(name)}"><legend>${esc(name)}</legend>
+      <label class="check"><input type="checkbox" class="i-on" ${item.enabled ? 'checked' : ''}> Watch</label>
+      <label>From <input type="time" class="i-start" value="${esc(item.start)}"></label>
+      <label>To <input type="time" class="i-end" value="${esc(item.end)}"></label>
+      <label>Objects <input class="i-classes" value="${esc((item.classes || ['person']).join(', '))}" placeholder="person"></label>
+    </fieldset>`;
+  }).join('') || '<p class="empty">Add a CCTV camera first, then set its closed hours here.</p>';
+}
+
+async function saveIntrusion(event) {
+  event.preventDefault();
+  const form = $('#intrusion-form').elements;
+  const cameras = {};
+  $$('#intrusion-rows .intrusion-row').forEach(row => {
+    cameras[row.dataset.camera] = {enabled: row.querySelector('.i-on').checked, start: row.querySelector('.i-start').value || '23:00',
+      end: row.querySelector('.i-end').value || '06:00', classes: row.querySelector('.i-classes').value || 'person'};
+  });
+  const payload = {
+    enabled: form.enabled.checked, ntfy_enabled: form.ntfy_enabled.checked, cameras,
+    timezone: form.timezone.value.trim() || 'Asia/Kolkata', ntfy_topic: form.ntfy_topic.value.trim(),
+    ntfy_server: form.ntfy_server.value.trim() || 'https://ntfy.sh',
+    confirm_frames: Number(form.confirm_frames.value || 3), cooldown_seconds: Number(form.cooldown_seconds.value || 0),
+    min_confidence: Number(form.min_confidence.value || 0.5),
+  };
+  try {
+    const saved = await api('/api/settings/intrusion', {method: 'PUT', json: payload});
+    fillIntrusion(saved, []);
+    setText('#intrusion-msg', 'Intrusion settings saved.');
+  } catch (error) { setText('#intrusion-msg', error.message); }
 }
 
 async function testAlert() {
@@ -1077,6 +1190,17 @@ function bindOnce() {
   $('#camera-rows').addEventListener('click', event => {
     if (event.target.classList.contains('drop')) event.target.closest('.camera-row').remove();
     else if (event.target.classList.contains('zone-edit')) openZoneEditor(event.target.closest('.camera-row'));
+    else if (event.target.classList.contains('areas-edit')) openAreasEditor(event.target.closest('.camera-row'));
+  });
+  $('#areas-svg').addEventListener('click', addAreaPoint);
+  $('#areas-kind').addEventListener('change', () => { areasEditor.points = []; renderAreas(); });
+  $('#areas-undo').addEventListener('click', () => { areasEditor.points.pop(); renderAreas(); });
+  $('#areas-add').addEventListener('click', addArea);
+  $('#areas-save').addEventListener('click', saveAreas);
+  $('#areas-list').addEventListener('click', event => {
+    if (!event.target.classList.contains('areas-drop')) return;
+    areasEditor.areas[event.target.dataset.kind].splice(Number(event.target.dataset.index), 1);
+    renderAreas();
   });
   $('#zone-svg').addEventListener('click', addZonePoint);
   $('#zone-undo').addEventListener('click', () => { zoneEditor.points.pop(); renderZone(); });
@@ -1084,6 +1208,7 @@ function bindOnce() {
   $('#zone-done').addEventListener('click', finishZone);
   $('#alerts-form').addEventListener('submit', saveAlerts);
   $('#alert-test').addEventListener('click', testAlert);
+  $('#intrusion-form').addEventListener('submit', saveIntrusion);
   $('#user-rows').addEventListener('change', onUserTable);
   $('#user-rows').addEventListener('click', onUserTable);
   $('#user-form').addEventListener('submit', addUser);

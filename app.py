@@ -14,6 +14,8 @@ from ultralytics import YOLO
 
 from dashboard import DashboardServer
 from cameras import in_zone
+from cctv.intrusion import IntrusionMonitor
+from cctv.objects import ObjectDetector, draw_objects, enabled as cctv_objects_enabled
 from event_store import TESSERACT, associate_objects, clean_expired_events, save_event
 
 PROJECT = Path(__file__).resolve().parent
@@ -396,6 +398,7 @@ class SourcePipeline:
         self.events = 0
         self.ptz, self.ptz_config = None, None
         self.ptz_lock = threading.Lock()
+        self.objects = ObjectDetector() if cctv_objects_enabled() else None
         self.reset()
 
     def configure_ptz(self, config):
@@ -495,6 +498,19 @@ class SourcePipeline:
             if alerts is not None:
                 folder = Path(dashboard.storage) / event["date"] / event["category"] / event["id"]
                 alerts.notify(event, folder / "person.jpg")
+        intrusion = getattr(dashboard, "intrusion", None)
+        if isinstance(intrusion, IntrusionMonitor):  # after-hours intrusion alerts (cctv/intrusion.py)
+            try:
+                found = [{"class_name": item["class_name"], "confidence": item.get("confidence"),
+                          "bbox": list(item["box"]), "track_id": item.get("track_id")}
+                         for item in detections if item["class_name"] != "face"]
+                intrusion_event = intrusion.process(
+                    source.get("camera") or self.key, frame, found, source=source,
+                    in_zone=(lambda item: in_zone(zone, item["bbox"], frame.shape[1], frame.shape[0])) if zone else None)
+                if intrusion_event:
+                    print(f"Saved intrusion {intrusion_event['id']} from {self.key} — review at {dashboard.url}")
+            except Exception as exc:  # an intrusion problem must never stop helmet detection
+                print(f"Intrusion check failed: {exc}")
 
         visible = [item for item in detections
                    if item["class_name"] not in {"helmet", "no-helmet"}
@@ -508,6 +524,12 @@ class SourcePipeline:
             "too_close": bool(close_heads), "zoom": round(float(region[2]), 1) if region else None,
             "saved": len(saved), "at": time.time()})
         annotated = draw_detections(frame.copy(), visible)
+        if self.objects is not None:  # optional CCTV objects (HELMET_CCTV_OBJECTS=1); never blocks helmet work
+            try:
+                draw_objects(annotated, self.objects.detect(frame))
+            except Exception:
+                traceback.print_exc()
+                self.objects = None
         if close_heads:
             cv2.rectangle(annotated, (0, 0), (frame.shape[1], 34), (20, 20, 20), -1)
             cv2.putText(annotated, "Too close to judge - move back (about 1.5-2 m)", (10, 23),
@@ -687,6 +709,7 @@ def main():
         backup.BackupScheduler(dashboard.storage, destination).start()
     cameras = CameraManager(dashboard.storage)
     dashboard.alerts = alerts
+    dashboard.intrusion = IntrusionMonitor(dashboard.storage, alerts)
     print(f"Dashboard: {dashboard.url}")
     try:
         while True:

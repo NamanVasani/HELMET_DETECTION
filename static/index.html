@@ -86,6 +86,7 @@
       <div class="segmented" role="group" aria-label="Category">
         <button type="button" class="category-filter" data-category="no_helmet" aria-pressed="true">No helmet</button>
         <button type="button" class="category-filter" data-category="helmet" aria-pressed="false">Helmet</button>
+        <button type="button" class="category-filter" data-category="intrusion" aria-pressed="false">Intrusion</button>
         <button type="button" class="category-filter" data-category="" aria-pressed="false">All</button>
       </div>
       <label class="search grow"><svg class="ic"><use href="#i-search"/></svg><input id="f-q" type="search" placeholder="Search plate or event ID" maxlength="32" autocomplete="off" aria-label="Search plate or event"></label>
@@ -260,6 +261,30 @@
       <p id="alerts-msg" class="notice" role="status"></p>
     </form>
 
+    <form id="intrusion-form" class="panel">
+      <div class="panel-head"><h2>After-hours intrusion</h2><p class="notice">Alert when a chosen object is seen on a camera during its closed hours. Times can cross midnight, e.g. 23:00 to 06:00.</p></div>
+      <div class="option-list">
+        <label class="check"><input type="checkbox" name="enabled"> Watch for intrusions</label>
+      </div>
+      <div class="two">
+        <label>Time zone <input name="timezone" placeholder="Asia/Kolkata"></label>
+        <label>Confirm over frames <input type="number" name="confirm_frames" min="1" max="30"></label>
+        <label>Seconds between alerts per camera <input type="number" name="cooldown_seconds" min="0" max="86400"></label>
+        <label>Minimum score <input type="number" name="min_confidence" min="0" max="1" step="0.05"></label>
+      </div>
+      <div id="intrusion-rows"></div>
+      <details class="group"><summary>Phone push <span class="muted">free via ntfy.sh</span></summary>
+        <label class="check"><input type="checkbox" name="ntfy_enabled"> Send phone push</label>
+        <div class="two">
+          <label>ntfy topic <input name="ntfy_topic" placeholder="a long private name" autocomplete="off"></label>
+          <label>ntfy server <input type="url" name="ntfy_server" placeholder="https://ntfy.sh"></label>
+        </div>
+        <p class="notice">Install the ntfy app on your phone and subscribe to the same topic. Anyone who knows the topic can read it, so pick a hard-to-guess name.</p>
+      </details>
+      <div class="row"><button type="submit" class="primary">Save intrusion alerts</button></div>
+      <p id="intrusion-msg" class="notice" role="status"></p>
+    </form>
+
     <div class="panel">
       <div class="panel-head"><h2>Users</h2><p class="notice">Viewers can look, reviewers can decide and export, admins can change settings.</p></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>User</th><th>Role</th><th></th></tr></thead><tbody id="user-rows"></tbody></table></div>
@@ -314,6 +339,16 @@
   <div class="zone-stage"><img id="zone-img" alt="Latest camera picture"><svg id="zone-svg" viewBox="0 0 1 1" preserveAspectRatio="none" role="img" aria-label="Zone outline"></svg></div>
   <div class="row"><button type="button" id="zone-undo">Undo point</button><button type="button" id="zone-clear">Whole picture</button><button type="button" id="zone-done" class="primary">Use this zone</button></div>
   <p id="zone-msg" class="notice" role="status"></p>
+</dialog>
+<dialog id="areas-dialog" aria-labelledby="areas-title"><form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2 id="areas-title">Zones and counting lines</h2>
+  <p class="notice">Choose Zone (click 3+ points around an area) or Line (click 2 points across a lane), name it, then Add. Save to apply.</p>
+  <div class="row"><label>Type <select id="areas-kind"><option value="zone">Zone</option><option value="line">Line</option></select></label>
+    <label>Name <input id="areas-name" maxlength="40" placeholder="Gate lane"></label></div>
+  <div class="zone-stage"><img id="areas-img" alt="Latest camera picture"><svg id="areas-svg" viewBox="0 0 1 1" preserveAspectRatio="none" role="img" aria-label="Zones and lines"></svg></div>
+  <div class="row"><button type="button" id="areas-undo">Undo point</button><button type="button" id="areas-add">Add</button><button type="button" id="areas-save" class="primary">Save zones and lines</button></div>
+  <ul id="areas-list"></ul>
+  <p id="areas-msg" class="notice" role="status"></p>
 </dialog>
 <dialog id="help" aria-labelledby="help-title"><form method="dialog"><button class="close" aria-label="Close">×</button></form>
   <h2 id="help-title">Keyboard shortcuts</h2>

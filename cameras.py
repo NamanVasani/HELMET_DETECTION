@@ -8,6 +8,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import cv2
 
+from cctv.zones import validate_areas
 from event_store import get_setting, set_setting
 
 MAX_CAMERAS = 16
@@ -40,7 +41,7 @@ def validate_camera(camera):
         raise ValueError("Camera URL must be rtsp://, http(s)://, or a local device number")
     return {"id": str(camera.get("id") or secrets.token_hex(4)), "name": name, "url": url, "site": site,
             "enabled": bool(camera.get("enabled", True)), "zone": validate_zone(camera.get("zone")),
-            "ptz": validate_ptz(camera.get("ptz"))}
+            "ptz": validate_ptz(camera.get("ptz")), "areas": validate_areas(camera.get("areas"))}
 
 
 def validate_ptz(ptz):
@@ -107,6 +108,7 @@ def save_cameras(root, cameras):
 def public_camera(camera, status=None):
     return {"id": camera["id"], "name": camera["name"], "site": camera.get("site", ""),
             "enabled": camera["enabled"], "url": redact_url(camera["url"]), "zone": camera.get("zone"),
+            "areas": camera.get("areas") or {"zones": [], "lines": []},
             "ptz": ({"host": camera["ptz"]["host"], "port": camera["ptz"]["port"]} if camera.get("ptz") else None),
             **(status or {})}
 
@@ -198,15 +200,17 @@ class CameraManager:
     def sync(self, cameras=None):
         cameras = load_cameras(self.root) if cameras is None else cameras
         wanted = {camera["id"]: camera for camera in cameras if camera.get("enabled")}
-        signature = sorted((key, value["url"], value["name"], str(value.get("zone")), str(value.get("ptz")))
+        signature = sorted((key, value["url"], value["name"], str(value.get("zone")), str(value.get("ptz")),
+                            str(value.get("areas")))
                            for key, value in wanted.items())
         if signature == self.signature:
             return
         self.signature = signature
         for key, reader in self.readers.items():
             if key in wanted and wanted[key]["url"] == reader.camera["url"]:
-                # zone and PTZ edits need no reconnect
-                reader.camera = {**reader.camera, "zone": wanted[key].get("zone"), "ptz": wanted[key].get("ptz")}
+                # zone, area and PTZ edits need no reconnect
+                reader.camera = {**reader.camera, "zone": wanted[key].get("zone"), "ptz": wanted[key].get("ptz"),
+                                 "areas": wanted[key].get("areas")}
         for key in list(self.readers):
             reader = self.readers[key]
             if key not in wanted or wanted[key]["url"] != reader.camera["url"] or wanted[key]["name"] != reader.camera["name"]:
